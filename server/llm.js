@@ -12,7 +12,7 @@ const TIMEOUT_MS = 8000;
 const FALLBACK = 'LLM unavailable right now. Please try again.';
 
 // Single integration point for all LLM usage.
-export async function llm(prompt) {
+export async function llm(prompt, options = {}) {
   let db;
   let hash;
 
@@ -20,10 +20,12 @@ export async function llm(prompt) {
     db = getDb();
     hash = crypto.createHash('sha256').update(prompt).digest('hex');
 
-    const cached = db
-      .prepare('SELECT response FROM llm_cache WHERE prompt_hash = ?')
-      .get(hash);
-    if (cached) return cached.response;
+    if (!options.fresh) {
+      const cached = db
+        .prepare('SELECT response FROM llm_cache WHERE prompt_hash = ?')
+        .get(hash);
+      if (cached) return cached.response;
+    }
   } catch {
     return FALLBACK;
   }

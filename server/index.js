@@ -8,8 +8,12 @@ import {
   gap,
   roadmap,
   discoverRoles,
+  criticalPath,
+  topologicalSort,
 } from './graph.js';
 import { llm } from './llm.js';
+
+const skillById = new Map(skills.map((skill) => [skill.id, skill]));
 
 const COACH_TIMEOUT_MS = 20000;
 const QUIZ_TIMEOUT_MS = 20000;
@@ -30,7 +34,25 @@ function weekLabel(week) {
   return /^week\b/i.test(label) ? label : `Week ${label}`;
 }
 
-function buildCoachPrompt(roleName, weeks) {
+function cleanProfile(profile) {
+  if (!profile || typeof profile !== 'object') return null;
+
+  const name =
+    typeof profile.name === 'string' ? profile.name.trim().slice(0, 80) : '';
+  const stage =
+    typeof profile.stage === 'string' ? profile.stage.trim().slice(0, 80) : '';
+  const goal =
+    typeof profile.goal === 'string' ? profile.goal.trim().slice(0, 80) : '';
+  const learningStyle =
+    typeof profile.learningStyle === 'string'
+      ? profile.learningStyle.trim().slice(0, 80)
+      : '';
+
+  if (!name && !stage && !goal && !learningStyle) return null;
+  return { name, stage, goal, learningStyle };
+}
+
+function buildCoachPrompt(roleName, weeks, profile = null) {
   const roadmapText = weeks
     .map(
       (week) =>
@@ -39,17 +61,37 @@ function buildCoachPrompt(roleName, weeks) {
         }`
     )
     .join('\n');
+  const firstName = profile?.name ? profile.name.split(/\s+/)[0] : '';
 
   return [
     'You are the SkillGPS AI career coach.',
     `A student is following a roadmap for the role "${roleName}".`,
-    '',
+    ...(profile
+      ? [
+          'Student profile:',
+          ...(firstName ? [`- First name: ${firstName}`] : []),
+          ...(profile.stage ? [`- Stage: ${profile.stage}`] : []),
+          ...(profile.goal ? [`- Goal: ${profile.goal}`] : []),
+          ...(profile.learningStyle
+            ? [`- Learning style: ${profile.learningStyle}`]
+            : []),
+          '',
+        ]
+      : []),
     'Roadmap:',
     roadmapText,
     '',
     'Reply with ONLY valid JSON. No markdown, no code fences, no extra text.',
     'Use exactly this shape:',
     '{"summary":"one motivating sentence","weeks":[{"week":"Week 1","why":"one short sentence on why these skills come now"}],"project":{"title":"short project title","description":"two sentences using the skills from the roadmap"}}',
+    ...(firstName
+      ? [`Address the student as ${JSON.stringify(firstName)} in the summary.`]
+      : []),
+    ...(profile?.learningStyle
+      ? [
+          `Suggest activities that match their learning style: ${profile.learningStyle}.`,
+        ]
+      : []),
     `Include exactly one entry in "weeks" for each of the ${weeks.length} roadmap weeks, in order, using the same week labels.`,
   ].join('\n');
 }
@@ -164,12 +206,21 @@ function templatedCoach(roleName, weeks) {
   };
 }
 
-function buildQuizPrompt(names) {
+function buildQuizPrompt(names, profile = null) {
+  const stage = profile?.stage ?? '';
+  const difficulty =
+    stage === '1st year' || stage === '2nd year'
+      ? 'beginner'
+      : stage === 'Working professional'
+        ? 'intermediate-to-advanced'
+        : 'beginner-to-intermediate';
+
   return [
     'You are the SkillGPS quiz generator.',
     `Create a skill-verification quiz for these skills: ${names
       .map((name) => JSON.stringify(name))
       .join(', ')}.`,
+    ...(stage ? [`Student stage: ${stage}.`] : []),
     '',
     'Reply with ONLY valid JSON. No markdown, no code fences, no extra text.',
     'Use exactly this shape:',
@@ -177,7 +228,7 @@ function buildQuizPrompt(names) {
     'Rules:',
     '- Include one object per skill, in the same order as the input.',
     '- Use the exact skill names from the input.',
-    '- Each skill gets exactly 3 beginner-to-intermediate multiple-choice questions.',
+    `- Each skill gets exactly 3 ${difficulty} multiple-choice questions.`,
     '- Each question has exactly 4 options.',
     '- "answer" is the zero-based index (0-3) of the correct option.',
     '- Keep questions and options concise.',
@@ -303,7 +354,7 @@ function fallbackQuiz(names) {
   }));
 }
 
-function buildDiscoverPrompt(discovered, interests) {
+function buildDiscoverPrompt(discovered, interests, profile = null) {
   const roleLines = discovered
     .map(
       (role) =>
@@ -316,6 +367,11 @@ function buildDiscoverPrompt(discovered, interests) {
   return [
     'You are the SkillGPS career discovery coach.',
     `Student interests: ${interests.length ? interests.join(', ') : 'none stated'}.`,
+    ...(profile?.goal
+      ? [
+          `Student goal: ${profile.goal}. Mention this goal naturally in each reason.`,
+        ]
+      : []),
     'Top role matches:',
     roleLines,
     '',
@@ -365,26 +421,30 @@ function normalizeDiscoverReasons(parsed, discovered) {
   return reasons.every(Boolean) ? reasons : null;
 }
 
-function templatedReason(role, interests) {
+function templatedReason(role, interests, profile = null) {
   const shared = role.tags.filter((tag) =>
     interests.some((interest) => interest.toLowerCase() === tag)
   );
+  const goal = profile?.goal ? profile.goal.toLowerCase() : '';
+  const goalSuffix = goal ? ` for your goal of ${goal}` : '';
 
   if (role.matched.length >= 2) {
     return `Your ${role.matched
       .slice(0, 2)
-      .join(' and ')} skills already give you a head start toward ${role.name}.`;
+      .join(' and ')} skills already give you a head start toward ${role.name}${goalSuffix}.`;
   }
   if (role.matched.length === 1) {
-    return `Your ${role.matched[0]} skill is a useful first step toward ${role.name}.`;
+    return `Your ${role.matched[0]} skill is a useful first step toward ${role.name}${goalSuffix}.`;
   }
   if (shared.length) {
-    return `Your interest in ${shared[0]} makes ${role.name} a strong direction to explore.`;
+    return `Your interest in ${shared[0]} makes ${role.name} a strong direction to explore${goalSuffix}.`;
   }
-  return `${role.name} is a promising direction to explore as you build your skills.`;
+  return goal
+    ? `${role.name} is a promising direction to explore as you build your skills for your goal of ${goal}.`
+    : `${role.name} is a promising direction to explore as you build your skills.`;
 }
 
-function buildPrepPrompt(roleName, skills) {
+function buildPrepPrompt(roleName, skills, fresh = false, profile = null) {
   return [
     'You are the SkillGPS opportunity-prep coach.',
     `Target role: ${JSON.stringify(roleName)}.`,
@@ -393,6 +453,12 @@ function buildPrepPrompt(roleName, skills) {
     }.`,
     '',
     'Create a concise prep kit tailored to the role and the skills the student already has.',
+    ...(profile?.goal
+      ? [`Tailor the prep kit to the student's goal: ${profile.goal}.`]
+      : []),
+    ...(profile?.stage
+      ? [`Match the difficulty and examples to the student's stage: ${profile.stage}.`]
+      : []),
     'Reply with ONLY valid JSON. No markdown, no code fences, no extra text.',
     'Use exactly this shape:',
     '{"interviewQuestions":["..."],"resumeBullets":["..."],"elevatorPitch":"..."}',
@@ -400,6 +466,13 @@ function buildPrepPrompt(roleName, skills) {
     '- Exactly 5 interview questions tailored to the role and the student skills.',
     '- Exactly 3 resume bullets, each starting with a strong action verb and using the student skills.',
     '- elevatorPitch must be exactly two sentences.',
+    ...(fresh
+      ? [
+          `Give different questions and wording from last time. Variation seed: ${Math.floor(
+            Math.random() * 1e9
+          )}.`,
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -527,7 +600,7 @@ app.post('/api/analyze', (req, res) => {
 });
 
 app.post('/api/coach', async (req, res) => {
-  const { roleName, weeks } = req.body ?? {};
+  const { roleName, weeks, profile } = req.body ?? {};
 
   if (typeof roleName !== 'string' || !roleName.trim() || !Array.isArray(weeks)) {
     return res.status(400).json({ error: 'roleName and weeks are required' });
@@ -550,9 +623,10 @@ app.post('/api/coach', async (req, res) => {
   }
 
   const name = roleName.trim();
+  const studentProfile = cleanProfile(profile);
 
   try {
-    const prompt = buildCoachPrompt(name, safeWeeks);
+    const prompt = buildCoachPrompt(name, safeWeeks, studentProfile);
     const raw = await withTimeout(llm(prompt), COACH_TIMEOUT_MS);
     const coach =
       normalizeCoach(parseCoachJson(raw), safeWeeks) ||
@@ -564,7 +638,7 @@ app.post('/api/coach', async (req, res) => {
 });
 
 app.post('/api/quiz', async (req, res) => {
-  const { skills: requested } = req.body ?? {};
+  const { skills: requested, profile } = req.body ?? {};
 
   if (!Array.isArray(requested)) {
     return res.status(400).json({ error: 'skills must be an array of names' });
@@ -582,8 +656,10 @@ app.post('/api/quiz', async (req, res) => {
     return res.json([]);
   }
 
+  const studentProfile = cleanProfile(profile);
+
   try {
-    const prompt = buildQuizPrompt(names);
+    const prompt = buildQuizPrompt(names, studentProfile);
     const raw = await withTimeout(llm(prompt), QUIZ_TIMEOUT_MS);
     const quiz = normalizeQuiz(parseQuizJson(raw), names);
     return res.json(quiz || fallbackQuiz(names));
@@ -602,10 +678,11 @@ app.post('/api/discover', async (req, res) => {
         .filter((interest) => typeof interest === 'string' && interest.trim())
         .map((interest) => interest.trim().toLowerCase())
     : [];
+  const studentProfile = cleanProfile(body.profile);
 
   try {
     const discovered = discoverRoles(haveSkills, interests);
-    const prompt = buildDiscoverPrompt(discovered, interests);
+    const prompt = buildDiscoverPrompt(discovered, interests, studentProfile);
 
     let reasons = null;
     try {
@@ -622,7 +699,7 @@ app.post('/api/discover', async (req, res) => {
         fit: role.fit,
         matched: role.matched,
         missing: role.missing,
-        why: reasons?.[index] || templatedReason(role, interests),
+        why: reasons?.[index] || templatedReason(role, interests, studentProfile),
       }))
     );
   } catch {
@@ -631,7 +708,9 @@ app.post('/api/discover', async (req, res) => {
 });
 
 app.post('/api/prep', async (req, res) => {
-  const { roleName, skills: requested } = req.body ?? {};
+  const { roleName, skills: requested, fresh, profile } = req.body ?? {};
+  const useFresh = fresh === true;
+  const studentProfile = cleanProfile(profile);
   const name =
     typeof roleName === 'string' && roleName.trim()
       ? roleName.trim()
@@ -647,13 +726,70 @@ app.post('/api/prep', async (req, res) => {
     : [];
 
   try {
-    const prompt = buildPrepPrompt(name, skillNames);
-    const raw = await withTimeout(llm(prompt), PREP_TIMEOUT_MS);
+    const prompt = buildPrepPrompt(name, skillNames, useFresh, studentProfile);
+    const raw = await withTimeout(
+      llm(prompt, { fresh: useFresh }),
+      PREP_TIMEOUT_MS
+    );
     return res.json(
       normalizePrep(parsePrepJson(raw)) || templatedPrep(name, skillNames)
     );
   } catch {
     return res.json(templatedPrep(name, skillNames));
+  }
+});
+
+app.post('/api/reality', (req, res) => {
+  const { roleId, skills: haveSkills, hoursPerWeek } = req.body ?? {};
+
+  if (typeof roleId !== 'string' || !roles.some((role) => role.id === roleId)) {
+    return res.status(400).json({ error: 'Unknown or missing roleId' });
+  }
+  if (!Array.isArray(haveSkills)) {
+    return res.status(400).json({ error: 'skills must be an array of skill ids' });
+  }
+  if (!Number.isFinite(hoursPerWeek) || hoursPerWeek <= 0) {
+    return res.status(400).json({ error: 'hoursPerWeek must be a positive number' });
+  }
+
+  try {
+    const required = requiredSkills(roleId);
+    const gapIds = gap(roleId, haveSkills);
+    const totalHours = gapIds.reduce(
+      (sum, id) => sum + (skillById.get(id)?.hours ?? 0),
+      0
+    );
+    const order = topologicalSort(gapIds);
+    const fastIds = order.slice(0, Math.ceil(order.length * 0.6));
+    const fastHours = fastIds.reduce(
+      (sum, id) => sum + (skillById.get(id)?.hours ?? 0),
+      0
+    );
+    const weeksNeeded =
+      Math.round((totalHours / hoursPerWeek) * 10) / 10;
+    const finishWeeks = Math.ceil(totalHours / hoursPerWeek);
+    const coverage = required.length
+      ? Math.round(
+          ((required.length - gapIds.length) / required.length) * 100
+        )
+      : 100;
+
+    return res.json({
+      criticalPath: criticalPath(roleId, haveSkills),
+      totalHours,
+      weeksNeeded,
+      finishWeeks,
+      coverage,
+      fastTrack: {
+        skills: fastIds
+          .map((id) => skillById.get(id)?.name)
+          .filter(Boolean),
+        hours: fastHours,
+        weeks: Math.ceil(fastHours / hoursPerWeek),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 });
 

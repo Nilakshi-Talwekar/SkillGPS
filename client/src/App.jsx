@@ -7,6 +7,7 @@ import Onboard from './pages/Onboard.jsx';
 import Discover from './pages/Discover.jsx';
 import Analyzing from './pages/Analyzing.jsx';
 import Dashboard from './pages/Dashboard.jsx';
+import Bot from './Bot.jsx';
 
 function Page({ route }) {
   switch (route) {
@@ -37,6 +38,7 @@ export default function App() {
         <div className="page-shell" key={route}>
           <Page route={route} />
         </div>
+        <Bot route={route} />
       </div>
     </SkillGPSProvider>
   );

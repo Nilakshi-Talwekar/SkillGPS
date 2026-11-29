@@ -43,7 +43,7 @@ export default function PrepTab() {
           <button
             className="prep-button"
             type="button"
-            onClick={generatePrep}
+            onClick={() => generatePrep(prepStatus === 'ready')}
             disabled={prepStatus === 'loading'}
           >
             {prepStatus === 'loading'

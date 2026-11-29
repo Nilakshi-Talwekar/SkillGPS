@@ -1,7 +1,17 @@
 import { useSkillGPS } from '../store.jsx';
 import { navigate } from '../router.js';
 
-const STEPS = ['Role', 'Skills', 'Schedule'];
+const STEPS = ['About you', 'Role', 'Skills', 'Schedule'];
+const STAGES = [
+  '1st year',
+  '2nd year',
+  '3rd year',
+  '4th year',
+  'Graduate',
+  'Working professional',
+];
+const GOALS = ['Internship', 'First job', 'Switch careers'];
+const LEARNING_STYLES = ['Videos', 'Reading', 'Building projects'];
 
 export default function Onboard() {
   const {
@@ -20,6 +30,8 @@ export default function Onboard() {
     onboardStep,
     setOnboardStep,
     analyzePath,
+    profile,
+    updateProfile,
   } = useSkillGPS();
 
   if (status === 'loading') {
@@ -40,7 +52,7 @@ export default function Onboard() {
   }
 
   function goNext() {
-    if (onboardStep < 3) setOnboardStep(onboardStep + 1);
+    if (onboardStep < 4) setOnboardStep(onboardStep + 1);
   }
 
   return (
@@ -49,7 +61,7 @@ export default function Onboard() {
         <p className="eyebrow">Build your route</p>
         <h1>Tell us where you are.</h1>
         <p className="muted">
-          Three quick steps, then we map the gap between you and your target
+          Four quick steps, then we map the gap between you and your target
           role.
         </p>
       </div>
@@ -75,12 +87,92 @@ export default function Onboard() {
         <div className="wizard-track" aria-hidden="true">
           <div
             className="wizard-track-fill"
-            style={{ width: `${(onboardStep / 3) * 100}%` }}
+            style={{ width: `${(onboardStep / 4) * 100}%` }}
           />
         </div>
 
         <div className="wizard-body">
           {onboardStep === 1 && (
+            <>
+              <h2 className="wizard-title">About you</h2>
+              <div className="field">
+                <label htmlFor="profile-name">Your name</label>
+                <input
+                  id="profile-name"
+                  className="text-input"
+                  type="text"
+                  placeholder="e.g. Alex"
+                  maxLength={80}
+                  autoComplete="name"
+                  value={profile.name}
+                  onChange={(event) =>
+                    updateProfile({ name: event.target.value })
+                  }
+                />
+              </div>
+
+              <div className="profile-group">
+                <span className="profile-label">Your stage</span>
+                <div className="chips">
+                  {STAGES.map((stage) => (
+                    <button
+                      key={stage}
+                      type="button"
+                      className={`chip chip-select${
+                        profile.stage === stage ? ' is-selected' : ''
+                      }`}
+                      aria-pressed={profile.stage === stage}
+                      onClick={() => updateProfile({ stage })}
+                    >
+                      {stage}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="profile-group">
+                <span className="profile-label">Your goal</span>
+                <div className="chips">
+                  {GOALS.map((goal) => (
+                    <button
+                      key={goal}
+                      type="button"
+                      className={`chip chip-select${
+                        profile.goal === goal ? ' is-selected' : ''
+                      }`}
+                      aria-pressed={profile.goal === goal}
+                      onClick={() => updateProfile({ goal })}
+                    >
+                      {goal}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="profile-group">
+                <span className="profile-label">How do you like to learn?</span>
+                <div className="chips">
+                  {LEARNING_STYLES.map((learningStyle) => (
+                    <button
+                      key={learningStyle}
+                      type="button"
+                      className={`chip chip-select${
+                        profile.learningStyle === learningStyle
+                          ? ' is-selected'
+                          : ''
+                      }`}
+                      aria-pressed={profile.learningStyle === learningStyle}
+                      onClick={() => updateProfile({ learningStyle })}
+                    >
+                      {learningStyle}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {onboardStep === 2 && (
             <>
               <h2 className="wizard-title">What role are you aiming for?</h2>
               <div className="field">
@@ -110,7 +202,7 @@ export default function Onboard() {
             </>
           )}
 
-          {onboardStep === 2 && (
+          {onboardStep === 3 && (
             <>
               <h2 className="wizard-title">What do you already know?</h2>
               <fieldset className="field skill-field">
@@ -140,7 +232,7 @@ export default function Onboard() {
             </>
           )}
 
-          {onboardStep === 3 && (
+          {onboardStep === 4 && (
             <>
               <h2 className="wizard-title">How much time can you commit?</h2>
               <div className="slider-grid">
@@ -188,7 +280,7 @@ export default function Onboard() {
           >
             Back
           </button>
-          {onboardStep < 3 ? (
+          {onboardStep < 4 ? (
             <button
               className="primary wizard-next"
               type="button"

@@ -3,6 +3,7 @@ import { useSkillGPS } from '../../store.jsx';
 export default function OverviewTab() {
   const {
     result,
+    profile,
     coveragePct,
     roleName,
     haveIds,
@@ -15,12 +16,26 @@ export default function OverviewTab() {
     finishLine,
   } = useSkillGPS();
 
+  const firstName = profile.name.trim().split(/\s+/)[0];
   const ringRadius = 52;
   const ringLength = 2 * Math.PI * ringRadius;
   const ringOffset = ringLength * (1 - coveragePct / 100);
 
   return (
     <div className="tab-stack">
+      {firstName && (
+        <section className="card greeting-card">
+          <p className="eyebrow">Mission control</p>
+          <h2 className="greeting-title">
+            Hi <span className="gradient-name">{firstName}</span>
+          </h2>
+          <p className="muted">
+            {[profile.goal, profile.stage].filter(Boolean).join(' · ') ||
+              'Your personalised route is ready.'}
+          </p>
+        </section>
+      )}
+
       <section className="card summary-card">
         <div className="coverage-circle">
           <svg

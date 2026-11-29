@@ -10,6 +10,25 @@ import { navigate } from './router.js';
 
 const STORAGE_KEY = 'skillgps.progress';
 
+const DEFAULT_PROFILE = {
+  name: '',
+  stage: '',
+  goal: '',
+  learningStyle: '',
+};
+
+function normalizeProfile(profile) {
+  if (!profile || typeof profile !== 'object') return { ...DEFAULT_PROFILE };
+
+  return {
+    name: typeof profile.name === 'string' ? profile.name.slice(0, 80) : '',
+    stage: typeof profile.stage === 'string' ? profile.stage : '',
+    goal: typeof profile.goal === 'string' ? profile.goal : '',
+    learningStyle:
+      typeof profile.learningStyle === 'string' ? profile.learningStyle : '',
+  };
+}
+
 function readSavedProgress() {
   try {
     if (typeof window === 'undefined') return null;
@@ -26,8 +45,10 @@ function readSavedProgress() {
     const learned = Array.isArray(data.learned)
       ? [...new Set(data.learned.filter((id) => typeof id === 'string'))]
       : [];
+    const profile = normalizeProfile(data.profile);
+    const hasProfile = Object.values(profile).some(Boolean);
 
-    if (!roleId && !skills.length && !learned.length) return null;
+    if (!roleId && !skills.length && !learned.length && !hasProfile) return null;
 
     const hours = Number(data.hoursPerWeek);
     const savedWeeks = Number(data.weeks);
@@ -38,6 +59,7 @@ function readSavedProgress() {
       roleName: typeof data.roleName === 'string' ? data.roleName : '',
       skills,
       learned,
+      profile,
       hoursPerWeek: Number.isFinite(hours)
         ? Math.min(30, Math.max(2, Math.round(hours)))
         : 10,
@@ -126,6 +148,10 @@ export function SkillGPSProvider({ children }) {
   const [analysisError, setAnalysisError] = useState('');
   const [onboardStep, setOnboardStep] = useState(1);
   const [savedProgress, setSavedProgress] = useState(INITIAL_PROGRESS);
+  const [profile, setProfile] = useState(() => ({
+    ...DEFAULT_PROFILE,
+    ...(INITIAL_PROGRESS?.profile ?? {}),
+  }));
 
   useEffect(() => {
     let cancelled = false;
@@ -252,13 +278,29 @@ export function SkillGPSProvider({ children }) {
       ? 'See results'
       : 'Next skill';
 
+  const profileForApi = useMemo(() => {
+    const name = profile.name.trim();
+    if (!name && !profile.stage && !profile.goal && !profile.learningStyle) {
+      return null;
+    }
+    return {
+      name,
+      stage: profile.stage,
+      goal: profile.goal,
+      learningStyle: profile.learningStyle,
+    };
+  }, [profile]);
+
   function persistProgress(overrides = {}) {
     const nextRoleId = overrides.roleId ?? roleId;
     const nextSkills = overrides.skills ?? [...selected];
     const nextHours = overrides.hoursPerWeek ?? hoursPerWeek;
     const nextWeeks = overrides.weeks ?? weeks;
     const nextLearned = overrides.learned ?? [...learned];
-    const nextCoverage = overrides.coveragePct ?? coveragePct;
+    const nextCoverage =
+      overrides.coveragePct ??
+      (result ? coveragePct : savedProgress?.coveragePct ?? coveragePct);
+    const nextProfile = overrides.profile ?? profile;
     const matchedRole = roles.find((role) => role.id === nextRoleId);
     const nextRoleName =
       overrides.roleName ||
@@ -276,10 +318,17 @@ export function SkillGPSProvider({ children }) {
       weeks: nextWeeks,
       learned: nextLearned,
       coveragePct: nextCoverage,
+      profile: nextProfile,
     };
 
     writeSavedProgress(data);
     setSavedProgress(data);
+  }
+
+  function updateProfile(patch) {
+    const next = { ...profile, ...patch };
+    setProfile(next);
+    persistProgress({ profile: next });
   }
 
   function updateRoleId(nextRoleId) {
@@ -317,6 +366,7 @@ export function SkillGPSProvider({ children }) {
       body: JSON.stringify({
         roleName: targetRole,
         weeks: data.roadmap.weeks,
+        ...(profileForApi ? { profile: profileForApi } : {}),
       }),
     })
       .then((res) => {
@@ -354,7 +404,10 @@ export function SkillGPSProvider({ children }) {
     fetch('/api/quiz', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ skills: names }),
+      body: JSON.stringify({
+        skills: names,
+        ...(profileForApi ? { profile: profileForApi } : {}),
+      }),
     })
       .then((res) => {
         if (!res.ok) throw new Error('Quiz unavailable');
@@ -501,6 +554,7 @@ export function SkillGPSProvider({ children }) {
       body: JSON.stringify({
         skills: [...selected],
         interests: [...interests],
+        ...(profileForApi ? { profile: profileForApi } : {}),
       }),
     })
       .then((res) => {
@@ -539,7 +593,7 @@ export function SkillGPSProvider({ children }) {
     }
   }
 
-  function generatePrep() {
+  function generatePrep(fresh = false) {
     const skillsForPrep = [
       ...new Set(haveIds.map((id) => nameById.get(id)).filter(Boolean)),
     ];
@@ -553,7 +607,12 @@ export function SkillGPSProvider({ children }) {
     fetch('/api/prep', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roleName, skills: skillsForPrep }),
+      body: JSON.stringify({
+        roleName,
+        skills: skillsForPrep,
+        ...(fresh ? { fresh: true } : {}),
+        ...(profileForApi ? { profile: profileForApi } : {}),
+      }),
     })
       .then((res) => {
         if (!res.ok) throw new Error('Prep unavailable');
@@ -663,7 +722,7 @@ export function SkillGPSProvider({ children }) {
     setSelected(new Set(demoSkills));
     setHoursPerWeek(10);
     setWeeks(12);
-    setOnboardStep(3);
+    setOnboardStep(4);
     analyzePath({
       roleId: demoRoleId,
       skills: demoSkills,
@@ -712,6 +771,7 @@ export function SkillGPSProvider({ children }) {
   function resetSession() {
     clearSavedProgress();
     setSavedProgress(null);
+    setProfile({ ...DEFAULT_PROFILE });
     coachRequestId.current += 1;
     setCoach(null);
     setCoachStatus('idle');
@@ -752,6 +812,8 @@ export function SkillGPSProvider({ children }) {
   const value = {
     roles,
     skills,
+    profile,
+    updateProfile,
     roleId,
     updateRoleId,
     selected,

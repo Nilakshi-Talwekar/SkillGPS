@@ -89,7 +89,7 @@ export function discoverRoles(haveIds = [], interests = []) {
     .slice(0, 3);
 }
 
-function topologicalSort(ids) {
+export function topologicalSort(ids) {
   const included = new Set(ids);
   const indegree = new Map();
   const children = new Map();
@@ -187,4 +187,85 @@ export function roadmap(gapIds, hoursPerWeek, weeks) {
     weekLoads.every((load) => load <= hoursPerWeek);
 
   return { weeks: scheduled, feasible, totalHours };
+}
+
+// Longest prerequisite chain among the gap skills, measured in total hours.
+export function criticalPath(roleId, haveIds = []) {
+  const gapIds = gap(roleId, haveIds);
+  if (!gapIds.length) return { chain: [], hours: 0, bottleneck: null };
+
+  const gapSet = new Set(gapIds);
+  const order = topologicalSort(gapIds);
+  const bestHours = new Map();
+  const previous = new Map();
+
+  for (const id of order) {
+    const skill = skillById.get(id);
+    let bestPrevHours = 0;
+    let bestPrev = null;
+
+    for (const prereq of skill.prereqs) {
+      if (!gapSet.has(prereq)) continue;
+      const candidate = bestHours.get(prereq);
+      if (candidate !== undefined && candidate > bestPrevHours) {
+        bestPrevHours = candidate;
+        bestPrev = prereq;
+      }
+    }
+
+    bestHours.set(id, skill.hours + bestPrevHours);
+    previous.set(id, bestPrev);
+  }
+
+  let endId = order[0];
+  let maxHours = bestHours.get(endId);
+  for (const id of order) {
+    const hours = bestHours.get(id);
+    if (hours > maxHours) {
+      maxHours = hours;
+      endId = id;
+    }
+  }
+
+  const chainIds = [];
+  for (let cursor = endId; cursor; cursor = previous.get(cursor)) {
+    chainIds.push(cursor);
+  }
+  chainIds.reverse();
+
+  const children = new Map(order.map((id) => [id, []]));
+  for (const id of order) {
+    for (const prereq of skillById.get(id).prereqs) {
+      if (children.has(prereq)) children.get(prereq).push(id);
+    }
+  }
+
+  const descendants = new Map();
+  for (let index = order.length - 1; index >= 0; index -= 1) {
+    const id = order[index];
+    const reachable = new Set();
+    for (const child of children.get(id)) {
+      reachable.add(child);
+      for (const dependent of descendants.get(child)) {
+        reachable.add(dependent);
+      }
+    }
+    descendants.set(id, reachable);
+  }
+
+  let bottleneckId = chainIds[0];
+  let maxDependents = -1;
+  for (const id of chainIds) {
+    const count = descendants.get(id).size;
+    if (count > maxDependents) {
+      maxDependents = count;
+      bottleneckId = id;
+    }
+  }
+
+  return {
+    chain: chainIds.map((id) => skillById.get(id).name),
+    hours: maxHours,
+    bottleneck: skillById.get(bottleneckId).name,
+  };
 }

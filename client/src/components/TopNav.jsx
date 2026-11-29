@@ -1,14 +1,16 @@
 import { useSkillGPS } from '../store.jsx';
 
 export default function TopNav({ route }) {
-  const { startJourney } = useSkillGPS();
+  const { startJourney, profile } = useSkillGPS();
   const startActive = route === 'onboard' || route === 'analyzing';
+  const firstName = profile.name.trim().split(/\s+/)[0];
 
   return (
     <nav className="top-nav" aria-label="Main navigation">
       <a className="nav-brand" href="#/">
         Skill<span>GPS</span>
       </a>
+      {firstName && <span className="nav-greeting">Hi {firstName}</span>}
       <div className="nav-links">
         <a className={`nav-link${route === '' ? ' is-active' : ''}`} href="#/">
           Home

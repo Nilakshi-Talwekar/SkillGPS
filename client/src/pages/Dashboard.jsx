@@ -4,6 +4,7 @@ import { navigate } from '../router.js';
 import OverviewTab from './dashboard/OverviewTab.jsx';
 import SkillMapTab from './dashboard/SkillMapTab.jsx';
 import RoadmapTab from './dashboard/RoadmapTab.jsx';
+import RealityTab from './dashboard/RealityTab.jsx';
 import CoachTab from './dashboard/CoachTab.jsx';
 import QuizTab from './dashboard/QuizTab.jsx';
 import PrepTab from './dashboard/PrepTab.jsx';
@@ -12,6 +13,7 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'map', label: 'Skill Map' },
   { id: 'roadmap', label: 'Roadmap' },
+  { id: 'reality', label: 'Reality Check' },
   { id: 'coach', label: 'AI Coach' },
   { id: 'verify', label: 'Verify Skills' },
   { id: 'prep', label: 'Prep Kit' },
@@ -70,6 +72,7 @@ export default function Dashboard() {
         {tab === 'overview' && <OverviewTab />}
         {tab === 'map' && <SkillMapTab />}
         {tab === 'roadmap' && <RoadmapTab />}
+        {tab === 'reality' && <RealityTab />}
         {tab === 'coach' && <CoachTab />}
         {tab === 'verify' && <QuizTab />}
         {tab === 'prep' && <PrepTab />}

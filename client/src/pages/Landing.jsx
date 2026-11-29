@@ -16,6 +16,9 @@ export default function Landing() {
       savedProgress.roleId ||
       'Your saved path'
     : '';
+  const savedFirstName = savedProgress?.profile?.name
+    ? savedProgress.profile.name.trim().split(/\s+/)[0]
+    : '';
 
   const routePath =
     'M -30 250 C 150 80, 320 300, 480 160 S 760 60, 930 210';
@@ -63,8 +66,11 @@ export default function Landing() {
         <section className="card welcome-card landing-welcome">
           <div>
             <p className="eyebrow">Welcome back</p>
-            <h3>{savedRoleName}</h3>
-            <p className="muted">{savedProgress.coveragePct}% coverage</p>
+            <h3>{savedFirstName ? `Hi ${savedFirstName}` : savedRoleName}</h3>
+            <p className="muted">
+              {savedFirstName ? `${savedRoleName} · ` : ''}
+              {savedProgress.coveragePct}% coverage
+            </p>
           </div>
           <div className="welcome-actions">
             <button

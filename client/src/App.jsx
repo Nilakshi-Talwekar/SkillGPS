@@ -13,6 +13,14 @@ export default function App() {
   const [coach, setCoach] = useState(null);
   const [coachStatus, setCoachStatus] = useState('idle');
   const coachRequestId = useRef(0);
+  const [quizStatus, setQuizStatus] = useState('idle');
+  const [quizSkills, setQuizSkills] = useState([]);
+  const [quizSkillIndex, setQuizSkillIndex] = useState(0);
+  const [quizQuestionIndex, setQuizQuestionIndex] = useState(0);
+  const [quizAnswers, setQuizAnswers] = useState([]);
+  const [quizError, setQuizError] = useState('');
+  const [quizUpdating, setQuizUpdating] = useState(false);
+  const quizRequestId = useRef(0);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -71,6 +79,39 @@ export default function App() {
     ? Math.round((haveIds.length / requiredIds.length) * 100)
     : 0;
 
+  const idByName = useMemo(
+    () => new Map(skills.map((skill) => [skill.name, skill.id])),
+    [skills]
+  );
+
+  const quizResults = useMemo(
+    () =>
+      quizSkills.map((skill, skillIndex) => {
+        const answers = quizAnswers[skillIndex] || [];
+        const correct = skill.questions.reduce(
+          (count, question, questionIndex) =>
+            count + (answers[questionIndex] === question.answer ? 1 : 0),
+          0
+        );
+        return { skill: skill.skill, correct, total: skill.questions.length };
+      }),
+    [quizSkills, quizAnswers]
+  );
+
+  const currentQuizSkill = quizSkills[quizSkillIndex];
+  const currentQuizQuestion = currentQuizSkill?.questions[quizQuestionIndex];
+  const currentQuizAnswer = quizAnswers[quizSkillIndex]?.[quizQuestionIndex];
+  const needsWorkResults = quizResults.filter((result) => result.correct < 2);
+  const isLastQuizQuestion = currentQuizSkill
+    ? quizQuestionIndex + 1 >= currentQuizSkill.questions.length
+    : false;
+  const isLastQuizSkill = quizSkillIndex + 1 >= quizSkills.length;
+  const quizNextLabel = !isLastQuizQuestion
+    ? 'Next question'
+    : isLastQuizSkill
+      ? 'See results'
+      : 'Next skill';
+
   function toggleSkill(id) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -110,6 +151,124 @@ export default function App() {
       });
   }
 
+  function startQuiz() {
+    const names = [
+      ...new Set(haveIds.map((id) => nameById.get(id)).filter(Boolean)),
+    ].slice(0, 4);
+
+    if (!names.length) return;
+
+    const requestId = quizRequestId.current + 1;
+    quizRequestId.current = requestId;
+    setQuizStatus('loading');
+    setQuizSkills([]);
+    setQuizAnswers([]);
+    setQuizSkillIndex(0);
+    setQuizQuestionIndex(0);
+    setQuizError('');
+
+    fetch('/api/quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ skills: names }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Quiz unavailable');
+        return res.json();
+      })
+      .then((data) => {
+        if (requestId !== quizRequestId.current) return;
+        if (!Array.isArray(data) || data.length === 0) {
+          throw new Error('No quiz available');
+        }
+        setQuizSkills(data);
+        setQuizAnswers(
+          data.map((skill) => Array(skill.questions.length).fill(null))
+        );
+        setQuizStatus('ready');
+      })
+      .catch(() => {
+        if (requestId !== quizRequestId.current) return;
+        setQuizStatus('error');
+        setQuizError('Could not load the quiz. Please try again.');
+      });
+  }
+
+  function closeQuiz() {
+    quizRequestId.current += 1;
+    setQuizStatus('idle');
+    setQuizSkills([]);
+    setQuizAnswers([]);
+    setQuizSkillIndex(0);
+    setQuizQuestionIndex(0);
+    setQuizError('');
+    setQuizUpdating(false);
+  }
+
+  function chooseQuizAnswer(optionIndex) {
+    setQuizAnswers((prev) =>
+      prev.map((answers, index) =>
+        index === quizSkillIndex
+          ? answers.map((answer, questionIndex) =>
+              questionIndex === quizQuestionIndex ? optionIndex : answer
+            )
+          : answers
+      )
+    );
+  }
+
+  function nextQuizQuestion() {
+    if (!currentQuizSkill || currentQuizAnswer == null) return;
+
+    if (quizQuestionIndex + 1 < currentQuizSkill.questions.length) {
+      setQuizQuestionIndex(quizQuestionIndex + 1);
+    } else if (quizSkillIndex + 1 < quizSkills.length) {
+      setQuizSkillIndex(quizSkillIndex + 1);
+      setQuizQuestionIndex(0);
+    } else {
+      setQuizStatus('done');
+    }
+  }
+
+  async function updateRoadmapFromQuiz() {
+    if (!needsWorkResults.length) return;
+
+    const idsToRemove = new Set(
+      needsWorkResults
+        .map((result) => idByName.get(result.skill))
+        .filter(Boolean)
+    );
+    const remainingIds = haveIds.filter((id) => !idsToRemove.has(id));
+
+    setQuizUpdating(true);
+    setQuizError('');
+
+    try {
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roleId,
+          skills: remainingIds,
+          hoursPerWeek: Number(hoursPerWeek),
+          weeks: Number(weeks),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Update failed');
+
+      setResult(data);
+      setLearned(new Set(data.have));
+      setSelected(new Set(data.have));
+      closeQuiz();
+      loadCoach(data, roleName);
+    } catch {
+      setQuizError('Could not update your roadmap. Please try again.');
+    } finally {
+      setQuizUpdating(false);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     if (!roleId) return;
@@ -144,6 +303,7 @@ export default function App() {
     coachRequestId.current += 1;
     setCoach(null);
     setCoachStatus('idle');
+    closeQuiz();
     setResult(null);
     setLearned(new Set());
     setSelected(new Set());
@@ -300,6 +460,141 @@ export default function App() {
                 </div>
               ) : (
                 <p className="coach-summary">{coach.summary}</p>
+              )}
+            </section>
+          )}
+
+          {quizStatus === 'idle' ? (
+            <section className="card verify-card">
+              <div className="verify-copy">
+                <p className="eyebrow">Skill check</p>
+                <p className="muted">
+                  Prove what you already know and keep your roadmap honest.
+                </p>
+              </div>
+              <button
+                className="verify-button"
+                type="button"
+                onClick={startQuiz}
+                disabled={!haveIds.length}
+              >
+                Verify my skills
+              </button>
+            </section>
+          ) : (
+            <section className="card quiz-card">
+              <div className="quiz-head">
+                <div>
+                  <p className="eyebrow">Skill check</p>
+                  <h3>AI skill quiz</h3>
+                </div>
+                <button
+                  className="reset-button"
+                  type="button"
+                  onClick={closeQuiz}
+                >
+                  Close
+                </button>
+              </div>
+
+              {quizStatus === 'loading' && (
+                <div
+                  className="quiz-loading"
+                  role="status"
+                  aria-label="Loading quiz"
+                >
+                  <p className="muted">Building your quiz…</p>
+                  <div className="shimmer" />
+                  <div className="shimmer short" />
+                </div>
+              )}
+
+              {quizStatus === 'error' && (
+                <p className="error-text" role="alert">
+                  {quizError}
+                </p>
+              )}
+
+              {quizStatus === 'ready' &&
+                currentQuizSkill &&
+                currentQuizQuestion && (
+                  <>
+                    <div className="quiz-meta">
+                      <span>
+                        Skill {quizSkillIndex + 1} of {quizSkills.length}
+                      </span>
+                      <span>
+                        Question {quizQuestionIndex + 1} of{' '}
+                        {currentQuizSkill.questions.length}
+                      </span>
+                    </div>
+                    <h3 className="quiz-skill">{currentQuizSkill.skill}</h3>
+                    <p className="quiz-question">{currentQuizQuestion.q}</p>
+                    <div className="quiz-options">
+                      {currentQuizQuestion.options.map((option, index) => (
+                        <button
+                          key={`${currentQuizQuestion.q}-${index}`}
+                          type="button"
+                          className={`quiz-option${
+                            currentQuizAnswer === index ? ' is-selected' : ''
+                          }`}
+                          onClick={() => chooseQuizAnswer(index)}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      className="quiz-next"
+                      type="button"
+                      onClick={nextQuizQuestion}
+                      disabled={currentQuizAnswer == null}
+                    >
+                      {quizNextLabel}
+                    </button>
+                  </>
+                )}
+
+              {quizStatus === 'done' && (
+                <>
+                  <h3 className="quiz-skill">Your results</h3>
+                  <div className="quiz-results">
+                    {quizResults.map((result) => (
+                      <div className="quiz-result" key={result.skill}>
+                        <div>
+                          <div className="quiz-result-name">{result.skill}</div>
+                          <div className="quiz-score">
+                            {result.correct}/{result.total} correct
+                          </div>
+                        </div>
+                        <span
+                          className={`quiz-verdict ${
+                            result.correct >= 2
+                              ? 'is-verified'
+                              : 'is-needs-work'
+                          }`}
+                        >
+                          {result.correct >= 2 ? 'Verified' : 'Needs work'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {quizError && (
+                    <p className="error-text quiz-error" role="alert">
+                      {quizError}
+                    </p>
+                  )}
+                  <div className="quiz-actions">
+                    <button
+                      className="primary quiz-update"
+                      type="button"
+                      onClick={updateRoadmapFromQuiz}
+                      disabled={quizUpdating || !needsWorkResults.length}
+                    >
+                      {quizUpdating ? 'Updating…' : 'Update my roadmap'}
+                    </button>
+                  </div>
+                </>
               )}
             </section>
           )}

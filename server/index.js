@@ -5,11 +5,12 @@ import { roles, skills, requiredSkills, gap, roadmap } from './graph.js';
 import { llm } from './llm.js';
 
 const COACH_TIMEOUT_MS = 20000;
+const QUIZ_TIMEOUT_MS = 20000;
 
 function withTimeout(promise, ms) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Coach request timed out')), ms);
+    timer = setTimeout(() => reject(new Error('LLM request timed out')), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
@@ -154,6 +155,145 @@ function templatedCoach(roleName, weeks) {
   };
 }
 
+function buildQuizPrompt(names) {
+  return [
+    'You are the SkillGPS quiz generator.',
+    `Create a skill-verification quiz for these skills: ${names
+      .map((name) => JSON.stringify(name))
+      .join(', ')}.`,
+    '',
+    'Reply with ONLY valid JSON. No markdown, no code fences, no extra text.',
+    'Use exactly this shape:',
+    '[{"skill":"Skill name","questions":[{"q":"question text","options":["A","B","C","D"],"answer":0}]}]',
+    'Rules:',
+    '- Include one object per skill, in the same order as the input.',
+    '- Use the exact skill names from the input.',
+    '- Each skill gets exactly 3 beginner-to-intermediate multiple-choice questions.',
+    '- Each question has exactly 4 options.',
+    '- "answer" is the zero-based index (0-3) of the correct option.',
+    '- Keep questions and options concise.',
+  ].join('\n');
+}
+
+function parseQuizJson(text) {
+  if (typeof text !== 'string') return null;
+
+  let cleaned = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
+
+  const start = cleaned.indexOf('[');
+  const end = cleaned.lastIndexOf(']');
+  if (start === -1 || end <= start) return null;
+
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+function normalizeQuiz(parsed, names) {
+  if (!Array.isArray(parsed)) return null;
+
+  const quiz = names.map((name, index) => {
+    const entry =
+      parsed.find(
+        (item) =>
+          item &&
+          typeof item === 'object' &&
+          typeof item.skill === 'string' &&
+          item.skill.trim().toLowerCase() === name.toLowerCase()
+      ) || parsed[index];
+
+    if (!entry || !Array.isArray(entry.questions)) return null;
+
+    const questions = entry.questions.slice(0, 3).map((question) => {
+      if (!question || typeof question.q !== 'string' || !question.q.trim()) {
+        return null;
+      }
+      if (
+        !Array.isArray(question.options) ||
+        question.options.length !== 4 ||
+        !question.options.every(
+          (option) => typeof option === 'string' && option.trim()
+        )
+      ) {
+        return null;
+      }
+      if (
+        !Number.isInteger(question.answer) ||
+        question.answer < 0 ||
+        question.answer > 3
+      ) {
+        return null;
+      }
+
+      return {
+        q: question.q.trim(),
+        options: question.options.map((option) => option.trim()),
+        answer: question.answer,
+      };
+    });
+
+    if (questions.length !== 3 || questions.some((question) => !question)) {
+      return null;
+    }
+
+    return { skill: name, questions };
+  });
+
+  return quiz.some((item) => !item) ? null : quiz;
+}
+
+function buildFallbackQuestions(name) {
+  const bank = [
+    {
+      q: `Which approach is the best first step when learning ${name}?`,
+      correct: 'Practice the core basics with a small example',
+      wrong: [
+        'Memorize advanced edge cases first',
+        'Skip the fundamentals',
+        'Only watch videos without practicing',
+      ],
+    },
+    {
+      q: `What is a reliable sign you understand ${name}?`,
+      correct: 'You can apply it to a new small problem',
+      wrong: [
+        'You watched a full tutorial',
+        'You copied a working example',
+        'You memorized the key terms',
+      ],
+    },
+    {
+      q: `How should you respond to a mistake in a ${name} exercise?`,
+      correct: 'Inspect the error and try again',
+      wrong: [
+        'Ignore it and move on',
+        'Delete the exercise',
+        'Assume the tool is broken',
+      ],
+    },
+  ];
+  const answerPositions = [1, 2, 3];
+
+  return bank.map((item, index) => {
+    const answer = answerPositions[index];
+    const options = item.wrong.slice(0, 3);
+    options.splice(answer, 0, item.correct);
+    return { q: item.q, options, answer };
+  });
+}
+
+function fallbackQuiz(names) {
+  return names.map((name) => ({
+    skill: name,
+    questions: buildFallbackQuestions(name),
+  }));
+}
+
 const app = express();
 app.use(express.json());
 
@@ -244,6 +384,35 @@ app.post('/api/coach', async (req, res) => {
     return res.json(coach);
   } catch {
     return res.json(templatedCoach(name, safeWeeks));
+  }
+});
+
+app.post('/api/quiz', async (req, res) => {
+  const { skills: requested } = req.body ?? {};
+
+  if (!Array.isArray(requested)) {
+    return res.status(400).json({ error: 'skills must be an array of names' });
+  }
+
+  const names = [
+    ...new Set(
+      requested
+        .filter((name) => typeof name === 'string' && name.trim())
+        .map((name) => name.trim())
+    ),
+  ].slice(0, 4);
+
+  if (!names.length) {
+    return res.json([]);
+  }
+
+  try {
+    const prompt = buildQuizPrompt(names);
+    const raw = await withTimeout(llm(prompt), QUIZ_TIMEOUT_MS);
+    const quiz = normalizeQuiz(parseQuizJson(raw), names);
+    return res.json(quiz || fallbackQuiz(names));
+  } catch {
+    return res.json(fallbackQuiz(names));
   }
 });
 

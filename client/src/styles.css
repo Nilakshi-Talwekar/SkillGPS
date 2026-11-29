@@ -2679,129 +2679,58 @@ select option {
   }
 }
 
-/* ===== Walking bot ===== */
+/* ===== Floating bot ===== */
 
-.app {
-  padding-bottom: 200px;
-}
-
-.bot-route {
+.bot-mascot {
   position: fixed;
-  right: 0;
+  right: 16px;
   bottom: 0;
-  left: 0;
-  z-index: 80;
-  height: 132px;
-  border-top: 1px solid var(--border);
-  background: var(--card);
-  box-shadow: 0 -12px 40px var(--bg);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  z-index: 70;
+  width: 72px;
+  height: 72px;
   pointer-events: none;
 }
 
-.bot-track {
-  position: absolute;
-  inset: 0 90px;
+.bot-jump,
+.bot-float,
+.bot-stage,
+.bot-perspective,
+.bot-spin,
+.bot-figure {
+  width: 100%;
+  height: 100%;
 }
 
-.bot-line {
-  position: absolute;
-  right: 0;
-  bottom: 40px;
-  left: 0;
-  border-top: 1px dashed var(--green);
-  filter: drop-shadow(0 0 5px var(--green));
+.bot-jump {
+  transform-origin: center bottom;
 }
 
-.bot-stop {
-  position: absolute;
-  bottom: 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  transform: translateX(-50%);
+.bot-float {
+  animation: bot-float 3.2s ease-in-out infinite alternate;
 }
 
-.bot-stop-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 8px var(--green);
-  transition: background 0.2s ease, box-shadow 0.2s ease;
+.bot-stage {
+  position: relative;
 }
 
-.bot-stop.is-current .bot-stop-dot {
-  background: var(--orange);
-  box-shadow: 0 0 12px var(--orange);
+.bot-perspective {
+  perspective: 700px;
 }
 
-.bot-stop-label {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.bot-stop.is-current .bot-stop-label {
-  color: var(--cream);
-}
-
-.bot-walker {
-  position: absolute;
-  bottom: 40px;
-  transform: translateX(-50%);
-  transition: left 1.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.bot-shadow {
-  position: absolute;
-  bottom: -1px;
-  left: 50%;
-  width: 42px;
-  height: 10px;
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at center,
-    var(--bg) 0%,
-    transparent 72%
-  );
-  filter: blur(2px);
-  opacity: 0.7;
-  transform: translateX(-50%);
-}
-
-.bot-walker.is-walking .bot-shadow {
-  animation: bot-shadow-walk 0.42s ease-in-out infinite alternate;
-}
-
-.bot-walker.is-jumping .bot-shadow {
-  animation: bot-shadow-jump 0.7s ease;
-}
-
-.bot-motion {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
+.bot-spin {
+  transform-style: preserve-3d;
+  animation: bot-spin 6s linear infinite;
 }
 
 .bot-figure {
-  width: 48px;
-  height: 48px;
-  transform-origin: center;
-  transition: transform 0.18s ease;
-}
-
-.bot-figure.is-left {
-  transform: scaleX(-1);
+  display: grid;
+  place-items: center;
 }
 
 .bot-sprite {
   display: block;
-  width: 48px;
-  height: 48px;
+  width: 100%;
+  height: 100%;
   overflow: visible;
 }
 
@@ -2913,41 +2842,10 @@ select option {
   filter: drop-shadow(0 0 5px var(--orange));
 }
 
-.bot-arm,
-.bot-leg {
-  transform-box: fill-box;
-  transform-origin: top center;
-}
-
-.bot-figure.is-walking .bot-sprite {
-  animation: bot-bob 0.42s ease-in-out infinite alternate;
-}
-
-.bot-figure.is-walking .bot-leg-left {
-  animation: bot-leg-left 0.42s ease-in-out infinite alternate;
-}
-
-.bot-figure.is-walking .bot-leg-right {
-  animation: bot-leg-right 0.42s ease-in-out infinite alternate;
-}
-
-.bot-figure.is-walking .bot-arm-left {
-  animation: bot-arm-left 0.42s ease-in-out infinite alternate;
-}
-
-.bot-figure.is-walking .bot-arm-right {
-  animation: bot-arm-right 0.42s ease-in-out infinite alternate;
-}
-
-.bot-motion.is-jumping {
-  animation: bot-jump 0.7s ease;
-}
-
 .bot-bubble {
   position: absolute;
-  bottom: 14px;
+  max-width: 220px;
   width: max-content;
-  max-width: 240px;
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -2963,17 +2861,56 @@ select option {
   -webkit-backdrop-filter: blur(12px);
 }
 
-.bot-bubble.is-right {
-  left: 56px;
-}
-
-.bot-bubble.is-left {
-  right: 56px;
+.bot-mascot.is-floating .bot-bubble {
+  top: 50%;
+  right: calc(100% + 12px);
+  transform: translateY(-50%);
 }
 
 .bot-bubble-text {
   display: block;
-  animation: bot-bubble-fade 8s ease-in-out both;
+  animation: bot-bubble-fade 6s ease-in-out both;
+}
+
+.bot-ground-shadow {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  width: 62%;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    var(--bg) 0%,
+    transparent 72%
+  );
+  filter: blur(3px);
+  opacity: 0.55;
+  transform: translateX(-50%);
+  animation: bot-shadow-float 3.2s ease-in-out infinite alternate;
+}
+
+.bot-mascot.is-jumping .bot-jump {
+  animation: bot-jump 0.7s ease;
+}
+
+.bot-mascot.is-jumping .bot-ground-shadow {
+  animation: bot-shadow-jump 0.7s ease;
+}
+
+@keyframes bot-spin {
+  to {
+    transform: rotateY(360deg);
+  }
+}
+
+@keyframes bot-float {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-8px);
+  }
 }
 
 @keyframes bot-blink {
@@ -2998,73 +2935,14 @@ select option {
   }
 }
 
-@keyframes bot-bob {
+@keyframes bot-shadow-float {
   from {
-    transform: translateY(0);
+    opacity: 0.55;
+    transform: translateX(-50%) scaleX(1) scaleY(1);
   }
   to {
-    transform: translateY(-1.5px);
-  }
-}
-
-@keyframes bot-leg-left {
-  from {
-    transform: rotate(-10deg);
-  }
-  to {
-    transform: rotate(12deg);
-  }
-}
-
-@keyframes bot-leg-right {
-  from {
-    transform: rotate(12deg);
-  }
-  to {
-    transform: rotate(-10deg);
-  }
-}
-
-@keyframes bot-arm-left {
-  from {
-    transform: rotate(8deg);
-  }
-  to {
-    transform: rotate(-8deg);
-  }
-}
-
-@keyframes bot-arm-right {
-  from {
-    transform: rotate(-8deg);
-  }
-  to {
-    transform: rotate(8deg);
-  }
-}
-
-@keyframes bot-jump {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  35% {
-    transform: translateY(-14px);
-  }
-  60% {
-    transform: translateY(-4px);
-  }
-  80% {
-    transform: translateY(0);
-  }
-}
-
-@keyframes bot-shadow-walk {
-  from {
-    transform: translateX(-50%) scaleX(0.9) scaleY(1.1);
-  }
-  to {
-    transform: translateX(-50%) scaleX(1.12) scaleY(0.82);
+    opacity: 0.32;
+    transform: translateX(-50%) scaleX(0.85) scaleY(0.72);
   }
 }
 
@@ -3074,10 +2952,26 @@ select option {
     transform: translateX(-50%) scale(1);
   }
   35% {
-    transform: translateX(-50%) scale(0.72);
+    transform: translateX(-50%) scale(0.7);
   }
   65% {
-    transform: translateX(-50%) scale(1.04);
+    transform: translateX(-50%) scale(1.03);
+  }
+}
+
+@keyframes bot-jump {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(-16px);
+  }
+  65% {
+    transform: translateY(-4px);
+  }
+  80% {
+    transform: translateY(0);
   }
 }
 
@@ -3097,50 +2991,32 @@ select option {
   }
 }
 
-@media (max-width: 720px) {
-  .app {
-    padding-bottom: 210px;
-  }
-
-  .bot-route {
-    height: 150px;
-  }
-
-  .bot-line {
-    bottom: 30px;
-  }
-
-  .bot-stop {
-    bottom: 26px;
-    gap: 0;
-  }
-
-  .bot-stop-label {
+@media (max-width: 700px) {
+  .bot-mascot {
     display: none;
-  }
-
-  .bot-walker {
-    bottom: 30px;
-  }
-
-  .bot-bubble,
-  .bot-bubble.is-left,
-  .bot-bubble.is-right {
-    right: auto;
-    bottom: 58px;
-    left: 50%;
-    max-width: 180px;
-    padding: 6px 8px;
-    font-size: 11px;
-    text-align: center;
-    transform: translateX(-50%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bot-float,
+  .bot-spin,
+  .bot-ground-shadow,
+  .bot-jump,
+  .bot-bubble-text {
+    animation: none !important;
+  }
+
+  .bot-float,
+  .bot-spin {
+    transform: none !important;
+  }
+
   .bot-bubble-text {
     opacity: 1 !important;
-    transform: none !important;
-    animation: none !important;
+  }
+
+  .bot-ground-shadow {
+    opacity: 0.5;
+    transform: translateX(-50%) scale(1);
   }
 }

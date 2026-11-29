@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import SkillGraph from './SkillGraph.jsx';
 
 export default function App() {
   const [roles, setRoles] = useState([]);
@@ -8,6 +9,7 @@ export default function App() {
   const [hoursPerWeek, setHoursPerWeek] = useState(10);
   const [weeks, setWeeks] = useState(12);
   const [result, setResult] = useState(null);
+  const [learned, setLearned] = useState(() => new Set());
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -50,6 +52,22 @@ export default function App() {
 
   const roleName = roles.find((role) => role.id === roleId)?.name ?? '';
 
+  const requiredIds = useMemo(
+    () => (result ? [...result.have, ...result.gap] : []),
+    [result]
+  );
+  const haveIds = useMemo(
+    () => requiredIds.filter((id) => learned.has(id)),
+    [requiredIds, learned]
+  );
+  const gapIds = useMemo(
+    () => requiredIds.filter((id) => !learned.has(id)),
+    [requiredIds, learned]
+  );
+  const coveragePct = requiredIds.length
+    ? Math.round((haveIds.length / requiredIds.length) * 100)
+    : 0;
+
   function toggleSkill(id) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -80,6 +98,7 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Analysis failed');
       setResult(data);
+      setLearned(new Set(data.have));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -89,6 +108,7 @@ export default function App() {
 
   function startOver() {
     setResult(null);
+    setLearned(new Set());
     setSelected(new Set());
     setHoursPerWeek(10);
     setWeeks(12);
@@ -205,14 +225,14 @@ export default function App() {
               className="coverage-circle"
               style={{
                 background: `conic-gradient(var(--orange) ${
-                  result.coveragePct * 3.6
+                  coveragePct * 3.6
                 }deg, #f1e7d7 0deg)`,
               }}
               role="img"
-              aria-label={`${result.coveragePct}% skill coverage`}
+              aria-label={`${coveragePct}% skill coverage`}
             >
               <div className="coverage-inner">
-                <span className="coverage-value">{result.coveragePct}%</span>
+                <span className="coverage-value">{coveragePct}%</span>
                 <span className="coverage-label">coverage</span>
               </div>
             </div>
@@ -221,10 +241,27 @@ export default function App() {
               <p className="eyebrow">Your path to</p>
               <h2>{roleName}</h2>
               <p className="muted">
-                {result.have.length} of {result.have.length + result.gap.length}{' '}
-                required skills covered · {result.roadmap.totalHours} learning hours
+                {haveIds.length} of {requiredIds.length} required skills covered ·{' '}
+                {result.roadmap.totalHours} learning hours
               </p>
             </div>
+          </section>
+
+          <section className="card graph-card">
+            <SkillGraph
+              skills={skills}
+              requiredIds={requiredIds}
+              learned={learned}
+              canReset={learned.size > result.have.length}
+              onLearn={(id) =>
+                setLearned((prev) => {
+                  const next = new Set(prev);
+                  next.add(id);
+                  return next;
+                })
+              }
+              onReset={() => setLearned(new Set(result.have))}
+            />
           </section>
 
           {!result.roadmap.feasible && (
@@ -240,9 +277,9 @@ export default function App() {
           <div className="grid-two">
             <section className="card">
               <h3>You have</h3>
-              {result.have.length ? (
+              {haveIds.length ? (
                 <div className="chips">
-                  {result.have.map((id) => (
+                  {haveIds.map((id) => (
                     <span key={id} className="chip chip-have">
                       {nameById.get(id) ?? id}
                     </span>
@@ -255,9 +292,9 @@ export default function App() {
 
             <section className="card">
               <h3>You need</h3>
-              {result.gap.length ? (
+              {gapIds.length ? (
                 <div className="chips">
-                  {result.gap.map((id) => (
+                  {gapIds.map((id) => (
                     <span key={id} className="chip chip-need">
                       {nameById.get(id) ?? id}
                     </span>

@@ -377,6 +377,148 @@ input[type='range'] {
   color: var(--cream);
 }
 
+.graph-card {
+  padding: 22px 24px;
+}
+
+.skill-graph {
+  width: 100%;
+}
+
+.graph-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.graph-head h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.graph-scroll {
+  overflow-x: auto;
+  padding: 4px 0 10px;
+  scrollbar-color: #d9c9b3 transparent;
+}
+
+.graph-scroll svg {
+  display: block;
+  max-width: none;
+}
+
+#skill-arrow path {
+  fill: #cbbba4;
+}
+
+.graph-edge {
+  fill: none;
+  stroke: #cbbba4;
+  stroke-width: 1.5;
+}
+
+.graph-node rect {
+  fill: var(--orange-bg);
+  stroke: var(--orange-border);
+  stroke-width: 1.5;
+  transition: fill 0.15s ease, stroke 0.15s ease;
+}
+
+.graph-node.is-have rect {
+  fill: var(--green-bg);
+  stroke: var(--green-border);
+}
+
+.graph-node.is-gap rect {
+  fill: var(--orange-bg);
+  stroke: var(--orange-border);
+}
+
+.graph-node text {
+  fill: #8a4f05;
+  font-size: 12.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.graph-node.is-have text {
+  fill: var(--green);
+}
+
+.graph-node.is-clickable {
+  cursor: pointer;
+}
+
+.graph-node.is-clickable:hover rect {
+  stroke: var(--orange);
+}
+
+.graph-node:focus {
+  outline: none;
+}
+
+.graph-node:focus-visible rect {
+  stroke: var(--orange);
+  stroke-width: 2.5;
+}
+
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.graph-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+
+.swatch-have {
+  background: var(--green-bg);
+  border: 1px solid var(--green-border);
+}
+
+.swatch-gap {
+  background: var(--orange-bg);
+  border: 1px solid var(--orange-border);
+}
+
+.reset-button {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--navy);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.reset-button:hover:not(:disabled) {
+  border-color: var(--orange);
+  color: var(--orange-dark);
+}
+
+.reset-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 @media (max-width: 720px) {
   .app {
     padding: 28px 16px 48px;
@@ -415,5 +557,13 @@ input[type='range'] {
 
   .coverage-value {
     font-size: 34px;
+  }
+
+  .graph-card {
+    padding: 18px 16px;
+  }
+
+  .graph-head {
+    align-items: center;
   }
 }

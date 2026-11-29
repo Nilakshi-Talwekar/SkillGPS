@@ -2,12 +2,18 @@ import 'dotenv/config';
 import express from 'express';
 import { getDb } from './db.js';
 import { roles, skills, requiredSkills, gap, roadmap } from './graph.js';
+import { llm } from './llm.js';
 
 const app = express();
 app.use(express.json());
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
+});
+
+app.get('/api/llm-test', async (_req, res) => {
+  const response = await llm('Say hello in 5 words');
+  res.json({ response });
 });
 
 app.get('/api/roles', (_req, res) => {

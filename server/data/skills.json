@@ -1,0 +1,71 @@
+{
+  "skills": [
+    { "id": "html", "name": "HTML", "prereqs": [], "hours": 10 },
+    { "id": "css", "name": "CSS", "prereqs": ["html"], "hours": 12 },
+    { "id": "javascript", "name": "JavaScript", "prereqs": ["html", "css"], "hours": 30 },
+    { "id": "typescript", "name": "TypeScript", "prereqs": ["javascript"], "hours": 20 },
+    { "id": "react", "name": "React", "prereqs": ["javascript"], "hours": 30 },
+    { "id": "ui-ux", "name": "UI/UX Design", "prereqs": ["css"], "hours": 12 },
+    { "id": "accessibility", "name": "Accessibility", "prereqs": ["html", "css"], "hours": 8 },
+    { "id": "testing", "name": "Testing", "prereqs": ["javascript"], "hours": 14 },
+    { "id": "node", "name": "Node.js", "prereqs": ["javascript"], "hours": 24 },
+    { "id": "apis", "name": "APIs", "prereqs": ["node"], "hours": 16 },
+    { "id": "databases", "name": "Databases", "prereqs": ["apis"], "hours": 20 },
+    { "id": "sql", "name": "SQL", "prereqs": [], "hours": 14 },
+    { "id": "auth", "name": "Authentication", "prereqs": ["apis"], "hours": 12 },
+    { "id": "caching", "name": "Caching", "prereqs": ["databases"], "hours": 10 },
+    { "id": "graphql", "name": "GraphQL", "prereqs": ["apis"], "hours": 14 },
+    { "id": "websockets", "name": "WebSockets", "prereqs": ["apis"], "hours": 12 },
+    { "id": "system-design", "name": "System Design", "prereqs": ["databases", "apis"], "hours": 24 },
+    { "id": "git", "name": "Git", "prereqs": [], "hours": 8 },
+    { "id": "linux", "name": "Linux", "prereqs": [], "hours": 16 },
+    { "id": "docker", "name": "Docker", "prereqs": ["linux", "node"], "hours": 18 },
+    { "id": "cloud", "name": "Cloud", "prereqs": ["linux", "docker"], "hours": 24 },
+    { "id": "ci-cd", "name": "CI/CD", "prereqs": ["git", "testing", "docker"], "hours": 14 },
+    { "id": "python", "name": "Python", "prereqs": [], "hours": 24 },
+    { "id": "math", "name": "Mathematics", "prereqs": [], "hours": 20 },
+    { "id": "statistics", "name": "Statistics", "prereqs": ["python", "math"], "hours": 20 },
+    { "id": "numpy", "name": "NumPy", "prereqs": ["python"], "hours": 12 },
+    { "id": "pandas", "name": "Pandas", "prereqs": ["numpy", "python"], "hours": 16 },
+    { "id": "machine-learning", "name": "Machine Learning", "prereqs": ["statistics", "numpy", "pandas"], "hours": 40 },
+    { "id": "deep-learning", "name": "Deep Learning", "prereqs": ["machine-learning"], "hours": 36 },
+    { "id": "nlp", "name": "Natural Language Processing", "prereqs": ["deep-learning"], "hours": 24 },
+    { "id": "computer-vision", "name": "Computer Vision", "prereqs": ["deep-learning"], "hours": 24 },
+    { "id": "mlops", "name": "MLOps", "prereqs": ["machine-learning", "docker", "cloud"], "hours": 28 },
+    { "id": "data-viz", "name": "Data Visualization", "prereqs": ["pandas", "statistics"], "hours": 12 },
+    { "id": "data-cleaning", "name": "Data Cleaning", "prereqs": ["pandas"], "hours": 10 },
+    { "id": "generative-ai", "name": "Generative AI", "prereqs": ["deep-learning", "nlp"], "hours": 24 }
+  ],
+  "roles": [
+    {
+      "id": "full-stack-developer",
+      "name": "Full Stack Developer",
+      "skills": ["html", "css", "javascript", "typescript", "react", "node", "apis", "databases", "sql", "git", "testing", "system-design", "docker"]
+    },
+    {
+      "id": "ai-ml-engineer",
+      "name": "AI/ML Engineer",
+      "skills": ["python", "statistics", "numpy", "pandas", "machine-learning", "deep-learning", "nlp", "mlops", "docker", "cloud", "git"]
+    },
+    {
+      "id": "data-scientist",
+      "name": "Data Scientist",
+      "skills": ["python", "statistics", "numpy", "pandas", "sql", "data-viz", "data-cleaning", "machine-learning", "git"]
+    },
+    {
+      "id": "backend-developer",
+      "name": "Backend Developer",
+      "skills": ["node", "apis", "databases", "sql", "auth", "caching", "graphql", "system-design", "docker", "git", "testing"]
+    },
+    {
+      "id": "frontend-developer",
+      "name": "Frontend Developer",
+      "skills": ["html", "css", "javascript", "typescript", "react", "ui-ux", "accessibility", "testing", "git"]
+    },
+    {
+      "id": "devops-engineer",
+      "name": "DevOps Engineer",
+      "skills": ["linux", "git", "docker", "cloud", "ci-cd", "testing", "python", "sql"]
+    }
+  ]
+}

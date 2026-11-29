@@ -30,15 +30,86 @@ function PrepSection({ id, title, text, copied, onCopy, children }) {
   );
 }
 
+const STORAGE_KEY = 'skillgps.progress';
+
+function readSavedProgress() {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return null;
+
+    const roleId = typeof data.roleId === 'string' ? data.roleId : '';
+    const skills = Array.isArray(data.skills)
+      ? [...new Set(data.skills.filter((id) => typeof id === 'string'))]
+      : [];
+    const learned = Array.isArray(data.learned)
+      ? [...new Set(data.learned.filter((id) => typeof id === 'string'))]
+      : [];
+
+    if (!roleId && !skills.length && !learned.length) return null;
+
+    const hours = Number(data.hoursPerWeek);
+    const savedWeeks = Number(data.weeks);
+    const coverage = Number(data.coveragePct);
+
+    return {
+      roleId,
+      roleName: typeof data.roleName === 'string' ? data.roleName : '',
+      skills,
+      learned,
+      hoursPerWeek: Number.isFinite(hours)
+        ? Math.min(30, Math.max(2, Math.round(hours)))
+        : 10,
+      weeks: Number.isFinite(savedWeeks)
+        ? Math.min(24, Math.max(4, Math.round(savedWeeks)))
+        : 12,
+      coveragePct: Number.isFinite(coverage)
+        ? Math.min(100, Math.max(0, Math.round(coverage)))
+        : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedProgress(data) {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Storage failures should never break the app.
+  }
+}
+
+function clearSavedProgress() {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage failures should never break the app.
+  }
+}
+
+const INITIAL_PROGRESS = readSavedProgress();
+
 export default function App() {
   const [roles, setRoles] = useState([]);
   const [skills, setSkills] = useState([]);
-  const [roleId, setRoleId] = useState('');
-  const [selected, setSelected] = useState(() => new Set());
-  const [hoursPerWeek, setHoursPerWeek] = useState(10);
-  const [weeks, setWeeks] = useState(12);
+  const [roleId, setRoleId] = useState(INITIAL_PROGRESS?.roleId ?? '');
+  const [selected, setSelected] = useState(
+    () => new Set(INITIAL_PROGRESS?.skills ?? [])
+  );
+  const [hoursPerWeek, setHoursPerWeek] = useState(
+    INITIAL_PROGRESS?.hoursPerWeek ?? 10
+  );
+  const [weeks, setWeeks] = useState(INITIAL_PROGRESS?.weeks ?? 12);
   const [result, setResult] = useState(null);
-  const [learned, setLearned] = useState(() => new Set());
+  const [learned, setLearned] = useState(
+    () => new Set(INITIAL_PROGRESS?.learned ?? [])
+  );
   const [coach, setCoach] = useState(null);
   const [coachStatus, setCoachStatus] = useState('idle');
   const coachRequestId = useRef(0);
@@ -65,6 +136,7 @@ export default function App() {
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(Boolean(INITIAL_PROGRESS));
 
   useEffect(() => {
     let cancelled = false;
@@ -83,7 +155,12 @@ export default function App() {
         if (cancelled) return;
         setRoles(roleList);
         setSkills(skillList);
-        setRoleId(roleList[0]?.id ?? '');
+        setRoleId((current) => {
+          if (current && roleList.some((role) => role.id === current)) {
+            return current;
+          }
+          return roleList[0]?.id ?? '';
+        });
         setStatus('ready');
       })
       .catch((err) => {
@@ -103,6 +180,12 @@ export default function App() {
   );
 
   const roleName = roles.find((role) => role.id === roleId)?.name ?? '';
+  const welcomeRoleName = INITIAL_PROGRESS
+    ? roles.find((role) => role.id === INITIAL_PROGRESS.roleId)?.name ||
+      INITIAL_PROGRESS.roleName ||
+      INITIAL_PROGRESS.roleId ||
+      'Your saved path'
+    : '';
 
   const requiredIds = useMemo(
     () => (result ? [...result.have, ...result.gap] : []),
@@ -119,6 +202,39 @@ export default function App() {
   const coveragePct = requiredIds.length
     ? Math.round((haveIds.length / requiredIds.length) * 100)
     : 0;
+
+  const skillHourById = useMemo(
+    () => new Map(skills.map((skill) => [skill.id, Number(skill.hours) || 0])),
+    [skills]
+  );
+  const totalSkillHours = useMemo(
+    () =>
+      requiredIds.reduce(
+        (sum, id) => sum + (skillHourById.get(id) || 0),
+        0
+      ),
+    [requiredIds, skillHourById]
+  );
+  const completedSkillHours = useMemo(
+    () =>
+      haveIds.reduce((sum, id) => sum + (skillHourById.get(id) || 0), 0),
+    [haveIds, skillHourById]
+  );
+  const remainingSkillHours = Math.max(
+    0,
+    totalSkillHours - completedSkillHours
+  );
+  const hoursProgressPct = totalSkillHours
+    ? Math.round((completedSkillHours / totalSkillHours) * 100)
+    : 0;
+  const finishWeeks =
+    hoursPerWeek > 0 ? Math.ceil(remainingSkillHours / hoursPerWeek) : 0;
+  const finishLine =
+    remainingSkillHours === 0
+      ? 'You have completed every required skill hour.'
+      : `At ${hoursPerWeek} hrs/week you finish in about ${finishWeeks} week${
+          finishWeeks === 1 ? '' : 's'
+        }.`;
 
   const idByName = useMemo(
     () => new Map(skills.map((skill) => [skill.name, skill.id])),
@@ -153,13 +269,39 @@ export default function App() {
       ? 'See results'
       : 'Next skill';
 
-  function toggleSkill(id) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+  function persistProgress(overrides = {}) {
+    const nextRoleId = overrides.roleId ?? roleId;
+    const nextSkills = overrides.skills ?? [...selected];
+    const nextHours = overrides.hoursPerWeek ?? hoursPerWeek;
+    const nextWeeks = overrides.weeks ?? weeks;
+    const nextLearned = overrides.learned ?? [...learned];
+    const nextCoverage = overrides.coveragePct ?? coveragePct;
+    const matchedRole = roles.find((role) => role.id === nextRoleId);
+    const nextRoleName =
+      overrides.roleName ||
+      matchedRole?.name ||
+      (nextRoleId === INITIAL_PROGRESS?.roleId
+        ? INITIAL_PROGRESS.roleName
+        : '') ||
+      '';
+
+    writeSavedProgress({
+      roleId: nextRoleId,
+      roleName: nextRoleName,
+      skills: nextSkills,
+      hoursPerWeek: nextHours,
+      weeks: nextWeeks,
+      learned: nextLearned,
+      coveragePct: nextCoverage,
     });
+  }
+
+  function toggleSkill(id) {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+    persistProgress({ skills: [...next], coveragePct: 0 });
   }
 
   function loadCoach(data, targetRole) {
@@ -267,6 +409,22 @@ export default function App() {
       setQuizSkillIndex(quizSkillIndex + 1);
       setQuizQuestionIndex(0);
     } else {
+      const verifiedIds = quizResults
+        .filter((result) => result.correct >= 2)
+        .map((result) => idByName.get(result.skill))
+        .filter(Boolean);
+      const nextLearned = new Set(learned);
+      for (const id of verifiedIds) nextLearned.add(id);
+      const covered = requiredIds.filter((id) => nextLearned.has(id)).length;
+      const nextCoverage = requiredIds.length
+        ? Math.round((covered / requiredIds.length) * 100)
+        : 0;
+
+      setLearned(nextLearned);
+      persistProgress({
+        learned: [...nextLearned],
+        coveragePct: nextCoverage,
+      });
       setQuizStatus('done');
     }
   }
@@ -301,6 +459,14 @@ export default function App() {
       setResult(data);
       setLearned(new Set(data.have));
       setSelected(new Set(data.have));
+      persistProgress({
+        roleId,
+        skills: [...data.have],
+        learned: [...data.have],
+        hoursPerWeek: Number(hoursPerWeek),
+        weeks: Number(weeks),
+        coveragePct: data.coveragePct,
+      });
       resetPrep();
       closeQuiz();
       loadCoach(data, roleName);
@@ -426,13 +592,28 @@ export default function App() {
     }
   }
 
-  async function runAnalysis(targetRoleId) {
+  async function runAnalysis(targetRoleId, options = {}) {
     if (!targetRoleId) return;
+
+    const targetSkills = Array.isArray(options.skills)
+      ? options.skills
+      : [...selected];
+    const targetHours = Number(options.hoursPerWeek ?? hoursPerWeek);
+    const targetWeeks = Number(options.weeks ?? weeks);
+    const targetRoleName =
+      roles.find((role) => role.id === targetRoleId)?.name ??
+      options.roleName ??
+      targetRoleId;
 
     setSubmitting(true);
     setError('');
+    setWelcomeOpen(false);
     setDiscoveryOpen(false);
     resetPrep();
+    setRoleId(targetRoleId);
+    setSelected(new Set(targetSkills));
+    setHoursPerWeek(targetHours);
+    setWeeks(targetWeeks);
 
     try {
       const res = await fetch('/api/analyze', {
@@ -440,18 +621,36 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           roleId: targetRoleId,
-          skills: [...selected],
-          hoursPerWeek: Number(hoursPerWeek),
-          weeks: Number(weeks),
+          skills: targetSkills,
+          hoursPerWeek: targetHours,
+          weeks: targetWeeks,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Analysis failed');
 
-      const targetRoleName =
-        roles.find((role) => role.id === targetRoleId)?.name ?? '';
+      const required = [...data.have, ...data.gap];
+      const requiredSet = new Set(required);
+      const nextLearned = new Set(data.have);
+      for (const id of options.learnedIds ?? []) {
+        if (requiredSet.has(id)) nextLearned.add(id);
+      }
+      const covered = required.filter((id) => nextLearned.has(id)).length;
+      const nextCoverage = required.length
+        ? Math.round((covered / required.length) * 100)
+        : 0;
+
       setResult(data);
-      setLearned(new Set(data.have));
+      setLearned(nextLearned);
+      persistProgress({
+        roleId: targetRoleId,
+        roleName: targetRoleName,
+        skills: targetSkills,
+        hoursPerWeek: targetHours,
+        weeks: targetWeeks,
+        learned: [...nextLearned],
+        coveragePct: nextCoverage,
+      });
       loadCoach(data, targetRoleName);
     } catch (err) {
       setError(err.message);
@@ -465,7 +664,51 @@ export default function App() {
     runAnalysis(roleId);
   }
 
+  function markSkillLearned(id) {
+    if (learned.has(id)) return;
+    const next = new Set(learned);
+    next.add(id);
+    setLearned(next);
+    const covered = requiredIds.filter((skillId) => next.has(skillId)).length;
+    const nextCoverage = requiredIds.length
+      ? Math.round((covered / requiredIds.length) * 100)
+      : 0;
+    persistProgress({ learned: [...next], coveragePct: nextCoverage });
+  }
+
+  function resetLearnedSkills() {
+    if (!result) return;
+    const next = new Set(result.have);
+    setLearned(next);
+    const covered = requiredIds.filter((id) => next.has(id)).length;
+    const nextCoverage = requiredIds.length
+      ? Math.round((covered / requiredIds.length) * 100)
+      : 0;
+    persistProgress({ learned: [...next], coveragePct: nextCoverage });
+  }
+
+  function continueSavedPath() {
+    if (!INITIAL_PROGRESS) return;
+    const savedRoleId = INITIAL_PROGRESS.roleId || roles[0]?.id || '';
+    runAnalysis(savedRoleId, {
+      skills: INITIAL_PROGRESS.skills,
+      hoursPerWeek: INITIAL_PROGRESS.hoursPerWeek,
+      weeks: INITIAL_PROGRESS.weeks,
+      learnedIds: INITIAL_PROGRESS.learned,
+      roleName: INITIAL_PROGRESS.roleName,
+    });
+  }
+
+  function startFresh() {
+    clearSavedProgress();
+    setWelcomeOpen(false);
+    startOver();
+    setRoleId(roles[0]?.id ?? '');
+  }
+
   function startOver() {
+    clearSavedProgress();
+    setWelcomeOpen(false);
     coachRequestId.current += 1;
     setCoach(null);
     setCoachStatus('idle');
@@ -490,6 +733,32 @@ export default function App() {
         <p className="tagline">Map your skills. Find your route.</p>
       </header>
 
+      {welcomeOpen && INITIAL_PROGRESS && (
+        <section className="card welcome-card">
+          <div>
+            <p className="eyebrow">Welcome back</p>
+            <h3>{welcomeRoleName}</h3>
+            <p className="muted">{INITIAL_PROGRESS.coveragePct}% coverage</p>
+          </div>
+          <div className="welcome-actions">
+            <button
+              className="primary welcome-continue"
+              type="button"
+              onClick={continueSavedPath}
+            >
+              Continue my path
+            </button>
+            <button
+              className="secondary welcome-fresh"
+              type="button"
+              onClick={startFresh}
+            >
+              Start fresh
+            </button>
+          </div>
+        </section>
+      )}
+
       {status === 'loading' && <div className="card notice">Loading your map…</div>}
 
       {status === 'error' && (
@@ -506,7 +775,11 @@ export default function App() {
             <select
               id="role"
               value={roleId}
-              onChange={(event) => setRoleId(event.target.value)}
+              onChange={(event) => {
+                const nextRoleId = event.target.value;
+                setRoleId(nextRoleId);
+                persistProgress({ roleId: nextRoleId, coveragePct: 0 });
+              }}
               required
             >
               {roles.map((role) => (
@@ -552,7 +825,11 @@ export default function App() {
                 max="30"
                 step="1"
                 value={hoursPerWeek}
-                onChange={(event) => setHoursPerWeek(Number(event.target.value))}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  setHoursPerWeek(value);
+                  persistProgress({ hoursPerWeek: value });
+                }}
               />
             </div>
 
@@ -568,7 +845,11 @@ export default function App() {
                 max="24"
                 step="1"
                 value={weeks}
-                onChange={(event) => setWeeks(Number(event.target.value))}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  setWeeks(value);
+                  persistProgress({ weeks: value });
+                }}
               />
             </div>
           </div>
@@ -737,6 +1018,48 @@ export default function App() {
             </div>
           </section>
 
+          <section className="card progress-card">
+            <div className="progress-head">
+              <div>
+                <p className="eyebrow">Your progress</p>
+                <h3>Skills and hours</h3>
+              </div>
+              <span className="progress-pct">{coveragePct}%</span>
+            </div>
+
+            <div className="progress-row">
+              <div className="progress-label">
+                <span>Skills learned</span>
+                <span>
+                  {haveIds.length} / {requiredIds.length}
+                </span>
+              </div>
+              <div className="progress-bar" aria-hidden="true">
+                <div
+                  className="progress-fill"
+                  style={{ width: `${coveragePct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="progress-row">
+              <div className="progress-label">
+                <span>Hours completed</span>
+                <span>
+                  {completedSkillHours} / {totalSkillHours}
+                </span>
+              </div>
+              <div className="progress-bar" aria-hidden="true">
+                <div
+                  className="progress-fill is-hours"
+                  style={{ width: `${hoursProgressPct}%` }}
+                />
+              </div>
+            </div>
+
+            <p className="progress-finish">{finishLine}</p>
+          </section>
+
           {(coachStatus === 'loading' || (coachStatus === 'ready' && coach)) && (
             <section className="card coach-card">
               <div className="coach-head">
@@ -898,14 +1221,8 @@ export default function App() {
               requiredIds={requiredIds}
               learned={learned}
               canReset={learned.size > result.have.length}
-              onLearn={(id) =>
-                setLearned((prev) => {
-                  const next = new Set(prev);
-                  next.add(id);
-                  return next;
-                })
-              }
-              onReset={() => setLearned(new Set(result.have))}
+              onLearn={markSkillLearned}
+              onReset={resetLearnedSkills}
             />
           </section>
 

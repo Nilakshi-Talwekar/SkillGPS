@@ -12,6 +12,24 @@ const INTERESTS = [
   'security',
 ];
 
+function PrepSection({ id, title, text, copied, onCopy, children }) {
+  return (
+    <section className="prep-section">
+      <div className="prep-section-head">
+        <h4>{title}</h4>
+        <button
+          className="copy-button"
+          type="button"
+          onClick={() => onCopy(id, text)}
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export default function App() {
   const [roles, setRoles] = useState([]);
   const [skills, setSkills] = useState([]);
@@ -38,6 +56,12 @@ export default function App() {
   const [discoveryError, setDiscoveryError] = useState('');
   const [interests, setInterests] = useState(() => new Set());
   const discoveryRequestId = useRef(0);
+  const [prepStatus, setPrepStatus] = useState('idle');
+  const [prepData, setPrepData] = useState(null);
+  const [prepError, setPrepError] = useState('');
+  const [copiedPrepSection, setCopiedPrepSection] = useState('');
+  const prepRequestId = useRef(0);
+  const copyTimer = useRef(null);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -277,6 +301,7 @@ export default function App() {
       setResult(data);
       setLearned(new Set(data.have));
       setSelected(new Set(data.have));
+      resetPrep();
       closeQuiz();
       loadCoach(data, roleName);
     } catch {
@@ -346,12 +371,68 @@ export default function App() {
     runAnalysis(role.id);
   }
 
+  function resetPrep() {
+    prepRequestId.current += 1;
+    setPrepStatus('idle');
+    setPrepData(null);
+    setPrepError('');
+    setCopiedPrepSection('');
+    if (copyTimer.current) {
+      clearTimeout(copyTimer.current);
+      copyTimer.current = null;
+    }
+  }
+
+  function generatePrep() {
+    const skillsForPrep = [
+      ...new Set(haveIds.map((id) => nameById.get(id)).filter(Boolean)),
+    ];
+    const requestId = prepRequestId.current + 1;
+    prepRequestId.current = requestId;
+    setPrepStatus('loading');
+    setPrepData(null);
+    setPrepError('');
+    setCopiedPrepSection('');
+
+    fetch('/api/prep', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roleName, skills: skillsForPrep }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Prep unavailable');
+        return res.json();
+      })
+      .then((data) => {
+        if (requestId !== prepRequestId.current) return;
+        setPrepData(data);
+        setPrepStatus('ready');
+      })
+      .catch(() => {
+        if (requestId !== prepRequestId.current) return;
+        setPrepStatus('error');
+        setPrepError('Could not generate your prep kit. Please try again.');
+      });
+  }
+
+  async function copyPrepSection(section, text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedPrepSection(section);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopiedPrepSection(''), 1500);
+    } catch {
+      setCopiedPrepSection('');
+    }
+  }
+
   async function runAnalysis(targetRoleId) {
     if (!targetRoleId) return;
 
     setSubmitting(true);
     setError('');
     setDiscoveryOpen(false);
+    resetPrep();
 
     try {
       const res = await fetch('/api/analyze', {
@@ -390,6 +471,7 @@ export default function App() {
     setCoachStatus('idle');
     closeQuiz();
     closeDiscovery();
+    resetPrep();
     setInterests(new Set());
     setResult(null);
     setLearned(new Set());
@@ -894,6 +976,91 @@ export default function App() {
                 </article>
               ))}
             </div>
+          </section>
+
+          <section className="card prep-card">
+            <div className="prep-head">
+              <div>
+                <p className="eyebrow">Opportunity prep</p>
+                <h3>Prepare for opportunities</h3>
+                <p className="muted">
+                  Interview questions, resume bullets, and a pitch built from your
+                  skills.
+                </p>
+              </div>
+              <button
+                className="prep-button"
+                type="button"
+                onClick={generatePrep}
+                disabled={prepStatus === 'loading'}
+              >
+                {prepStatus === 'loading'
+                  ? 'Generating…'
+                  : prepStatus === 'ready'
+                    ? 'Regenerate prep kit'
+                    : 'Generate my prep kit'}
+              </button>
+            </div>
+
+            {prepStatus === 'loading' && (
+              <div
+                className="prep-loading"
+                role="status"
+                aria-label="Generating prep kit"
+              >
+                <div className="shimmer" />
+                <div className="shimmer short" />
+                <div className="shimmer" />
+              </div>
+            )}
+
+            {prepStatus === 'error' && (
+              <p className="error-text" role="alert">
+                {prepError}
+              </p>
+            )}
+
+            {prepStatus === 'ready' && prepData && (
+              <div className="prep-sections">
+                <PrepSection
+                  id="interview"
+                  title="Interview questions"
+                  text={prepData.interviewQuestions.join('\n')}
+                  copied={copiedPrepSection === 'interview'}
+                  onCopy={copyPrepSection}
+                >
+                  <ul className="prep-list">
+                    {prepData.interviewQuestions.map((question, index) => (
+                      <li key={`${question}-${index}`}>{question}</li>
+                    ))}
+                  </ul>
+                </PrepSection>
+
+                <PrepSection
+                  id="resume"
+                  title="Resume bullets"
+                  text={prepData.resumeBullets.join('\n')}
+                  copied={copiedPrepSection === 'resume'}
+                  onCopy={copyPrepSection}
+                >
+                  <ul className="prep-list">
+                    {prepData.resumeBullets.map((bullet, index) => (
+                      <li key={`${bullet}-${index}`}>{bullet}</li>
+                    ))}
+                  </ul>
+                </PrepSection>
+
+                <PrepSection
+                  id="pitch"
+                  title="Elevator pitch"
+                  text={prepData.elevatorPitch}
+                  copied={copiedPrepSection === 'pitch'}
+                  onCopy={copyPrepSection}
+                >
+                  <p className="prep-pitch">{prepData.elevatorPitch}</p>
+                </PrepSection>
+              </div>
+            )}
           </section>
 
           {coach?.project && (

@@ -14,6 +14,7 @@ import { llm } from './llm.js';
 const COACH_TIMEOUT_MS = 20000;
 const QUIZ_TIMEOUT_MS = 20000;
 const DISCOVER_TIMEOUT_MS = 20000;
+const PREP_TIMEOUT_MS = 20000;
 
 function withTimeout(promise, ms) {
   let timer;
@@ -383,6 +384,92 @@ function templatedReason(role, interests) {
   return `${role.name} is a promising direction to explore as you build your skills.`;
 }
 
+function buildPrepPrompt(roleName, skills) {
+  return [
+    'You are the SkillGPS opportunity-prep coach.',
+    `Target role: ${JSON.stringify(roleName)}.`,
+    `Student skills: ${
+      skills.length ? skills.map((skill) => JSON.stringify(skill)).join(', ') : 'none yet'
+    }.`,
+    '',
+    'Create a concise prep kit tailored to the role and the skills the student already has.',
+    'Reply with ONLY valid JSON. No markdown, no code fences, no extra text.',
+    'Use exactly this shape:',
+    '{"interviewQuestions":["..."],"resumeBullets":["..."],"elevatorPitch":"..."}',
+    'Rules:',
+    '- Exactly 5 interview questions tailored to the role and the student skills.',
+    '- Exactly 3 resume bullets, each starting with a strong action verb and using the student skills.',
+    '- elevatorPitch must be exactly two sentences.',
+  ].join('\n');
+}
+
+function parsePrepJson(text) {
+  if (typeof text !== 'string') return null;
+
+  let cleaned = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
+
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+function normalizePrep(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+
+  const interviewQuestions = Array.isArray(parsed.interviewQuestions)
+    ? parsed.interviewQuestions
+        .filter((question) => typeof question === 'string' && question.trim())
+        .map((question) => question.trim())
+    : [];
+  const resumeBullets = Array.isArray(parsed.resumeBullets)
+    ? parsed.resumeBullets
+        .filter((bullet) => typeof bullet === 'string' && bullet.trim())
+        .map((bullet) => bullet.trim())
+    : [];
+  const elevatorPitch =
+    typeof parsed.elevatorPitch === 'string' ? parsed.elevatorPitch.trim() : '';
+
+  if (
+    interviewQuestions.length !== 5 ||
+    resumeBullets.length !== 3 ||
+    !elevatorPitch
+  ) {
+    return null;
+  }
+
+  return { interviewQuestions, resumeBullets, elevatorPitch };
+}
+
+function templatedPrep(roleName, skills) {
+  const focus = skills.slice(0, 3).join(', ') || 'your current skills';
+  const topSkill = skills[0] || 'your core skills';
+
+  return {
+    interviewQuestions: [
+      `What draws you to the ${roleName} role?`,
+      `How have you applied ${topSkill} in a project or coursework?`,
+      `Walk us through a problem you solved using ${focus}.`,
+      `How do you approach learning a new skill for a ${roleName} task?`,
+      `What would you want to accomplish in your first six months as a ${roleName}?`,
+    ],
+    resumeBullets: [
+      `Built a project that applied ${topSkill} to solve a practical problem.`,
+      `Collaborated on a team deliverable using ${focus} to create a working solution.`,
+      `Learned and applied new tools quickly to strengthen readiness for ${roleName} work.`,
+    ],
+    elevatorPitch: `I am preparing for a ${roleName} role by building on my experience with ${focus}. I am eager to apply these skills to real projects and keep growing with your team.`,
+  };
+}
+
 const app = express();
 app.use(express.json());
 
@@ -540,6 +627,33 @@ app.post('/api/discover', async (req, res) => {
     );
   } catch {
     return res.json([]);
+  }
+});
+
+app.post('/api/prep', async (req, res) => {
+  const { roleName, skills: requested } = req.body ?? {};
+  const name =
+    typeof roleName === 'string' && roleName.trim()
+      ? roleName.trim()
+      : 'target';
+  const skillNames = Array.isArray(requested)
+    ? [
+        ...new Set(
+          requested
+            .filter((skill) => typeof skill === 'string' && skill.trim())
+            .map((skill) => skill.trim())
+        ),
+      ]
+    : [];
+
+  try {
+    const prompt = buildPrepPrompt(name, skillNames);
+    const raw = await withTimeout(llm(prompt), PREP_TIMEOUT_MS);
+    return res.json(
+      normalizePrep(parsePrepJson(raw)) || templatedPrep(name, skillNames)
+    );
+  } catch {
+    return res.json(templatedPrep(name, skillNames));
   }
 });
 

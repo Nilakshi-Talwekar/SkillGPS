@@ -977,6 +977,123 @@ input[type='range'] {
   outline-offset: 2px;
 }
 
+.prep-card {
+  display: grid;
+  gap: 18px;
+}
+
+.prep-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.prep-head h3 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.prep-head .muted {
+  line-height: 1.5;
+}
+
+.prep-button {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #fff;
+  padding: 11px 20px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.prep-button:hover:not(:disabled) {
+  background: var(--orange-dark);
+}
+
+.prep-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.prep-loading {
+  display: grid;
+  gap: 10px;
+}
+
+.prep-sections {
+  display: grid;
+  gap: 12px;
+}
+
+.prep-section {
+  background: #fffaf3;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.prep-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.prep-section-head h4 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.copy-button {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--navy);
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.copy-button:hover {
+  border-color: var(--orange);
+  color: var(--orange-dark);
+}
+
+.prep-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.prep-list li {
+  margin-bottom: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.prep-list li:last-child {
+  margin-bottom: 0;
+}
+
+.prep-pitch {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.prep-button:focus-visible,
+.copy-button:focus-visible {
+  outline: 3px solid rgba(232, 137, 12, 0.35);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shimmer {
     animation: none;
@@ -1049,6 +1166,15 @@ input[type='range'] {
   }
 
   .discovery-submit {
+    width: 100%;
+  }
+
+  .prep-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .prep-button {
     width: 100%;
   }
 }

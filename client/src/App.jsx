@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import SkillGraph from './SkillGraph.jsx';
 
 export default function App() {
@@ -10,6 +10,9 @@ export default function App() {
   const [weeks, setWeeks] = useState(12);
   const [result, setResult] = useState(null);
   const [learned, setLearned] = useState(() => new Set());
+  const [coach, setCoach] = useState(null);
+  const [coachStatus, setCoachStatus] = useState('idle');
+  const coachRequestId = useRef(0);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -77,6 +80,36 @@ export default function App() {
     });
   }
 
+  function loadCoach(data, targetRole) {
+    const requestId = coachRequestId.current + 1;
+    coachRequestId.current = requestId;
+    setCoach(null);
+    setCoachStatus('loading');
+
+    fetch('/api/coach', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        roleName: targetRole,
+        weeks: data.roadmap.weeks,
+      }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Coach unavailable');
+        return res.json();
+      })
+      .then((coachData) => {
+        if (requestId !== coachRequestId.current) return;
+        setCoach(coachData);
+        setCoachStatus('ready');
+      })
+      .catch(() => {
+        if (requestId !== coachRequestId.current) return;
+        setCoach(null);
+        setCoachStatus('hidden');
+      });
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     if (!roleId) return;
@@ -99,6 +132,7 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || 'Analysis failed');
       setResult(data);
       setLearned(new Set(data.have));
+      loadCoach(data, roleName);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -107,6 +141,9 @@ export default function App() {
   }
 
   function startOver() {
+    coachRequestId.current += 1;
+    setCoach(null);
+    setCoachStatus('idle');
     setResult(null);
     setLearned(new Set());
     setSelected(new Set());
@@ -247,6 +284,26 @@ export default function App() {
             </div>
           </section>
 
+          {(coachStatus === 'loading' || (coachStatus === 'ready' && coach)) && (
+            <section className="card coach-card">
+              <div className="coach-head">
+                <span className="coach-badge">AI Coach</span>
+              </div>
+              {coachStatus === 'loading' ? (
+                <div
+                  className="coach-loading"
+                  role="status"
+                  aria-label="Loading AI Coach"
+                >
+                  <div className="shimmer" />
+                  <div className="shimmer short" />
+                </div>
+              ) : (
+                <p className="coach-summary">{coach.summary}</p>
+              )}
+            </section>
+          )}
+
           <section className="card graph-card">
             <SkillGraph
               skills={skills}
@@ -313,7 +370,7 @@ export default function App() {
             </div>
 
             <div className="week-grid">
-              {result.roadmap.weeks.map((week) => (
+              {result.roadmap.weeks.map((week, index) => (
                 <article className="week-card" key={week.week}>
                   <div className="week-badge">Week {week.week}</div>
                   {week.skills.length ? (
@@ -325,10 +382,21 @@ export default function App() {
                   ) : (
                     <p className="muted">Review &amp; catch up</p>
                   )}
+                  {coach?.weeks?.[index]?.why && (
+                    <p className="week-why">{coach.weeks[index].why}</p>
+                  )}
                 </article>
               ))}
             </div>
           </section>
+
+          {coach?.project && (
+            <section className="card project-card">
+              <p className="eyebrow">Capstone project</p>
+              <h3>{coach.project.title}</h3>
+              <p className="project-description">{coach.project.description}</p>
+            </section>
+          )}
 
           <button className="secondary" type="button" onClick={startOver}>
             Start over

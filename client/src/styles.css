@@ -519,6 +519,91 @@ input[type='range'] {
   cursor: default;
 }
 
+.coach-card {
+  background: linear-gradient(135deg, #fffdf9 0%, #fdf4e6 100%);
+}
+
+.coach-head {
+  margin-bottom: 10px;
+}
+
+.coach-badge {
+  display: inline-flex;
+  align-items: center;
+  background: var(--navy);
+  color: var(--cream);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.coach-summary {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.coach-loading {
+  display: grid;
+  gap: 10px;
+}
+
+.shimmer {
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #efe3d2 25%, #faf1e4 50%, #efe3d2 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.shimmer.short {
+  width: 62%;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.week-why {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.project-card {
+  background: linear-gradient(135deg, #fffdf9 0%, #fdf3e3 100%);
+  border-left: 4px solid var(--orange);
+}
+
+.project-card h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.project-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+  }
+}
+
 @media (max-width: 720px) {
   .app {
     padding: 28px 16px 48px;

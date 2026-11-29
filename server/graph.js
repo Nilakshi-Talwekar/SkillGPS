@@ -46,6 +46,49 @@ export function gap(roleId, haveIds = []) {
   return requiredSkills(roleId).filter((id) => !have.has(id));
 }
 
+// Deterministic role fit: coverage plus interest tag bonuses, capped at 100.
+export function discoverRoles(haveIds = [], interests = []) {
+  const normalizedInterests = [
+    ...new Set(
+      interests
+        .filter((interest) => typeof interest === 'string')
+        .map((interest) => interest.trim().toLowerCase())
+        .filter(Boolean)
+    ),
+  ];
+
+  return roles
+    .map((role, index) => {
+      const required = requiredSkills(role.id);
+      const missingIds = gap(role.id, haveIds);
+      const missingSet = new Set(missingIds);
+      const matchedIds = required.filter((id) => !missingSet.has(id));
+      const baseFit = required.length
+        ? Math.round((matchedIds.length / required.length) * 100)
+        : 100;
+      const tags = Array.isArray(role.tags)
+        ? role.tags.map((tag) => tag.trim().toLowerCase()).filter(Boolean)
+        : [];
+      const interestMatches = normalizedInterests.filter((interest) =>
+        tags.includes(interest)
+      ).length;
+
+      return {
+        id: role.id,
+        name: role.name,
+        fit: Math.min(100, baseFit + interestMatches * 10),
+        matched: matchedIds
+          .map((id) => skillById.get(id)?.name)
+          .filter(Boolean),
+        missing: missingIds.length,
+        tags,
+        index,
+      };
+    })
+    .sort((a, b) => b.fit - a.fit || a.index - b.index)
+    .slice(0, 3);
+}
+
 function topologicalSort(ids) {
   const included = new Set(ids);
   const indegree = new Map();

@@ -40,31 +40,37 @@
     {
       "id": "full-stack-developer",
       "name": "Full Stack Developer",
+      "tags": ["building apps", "problem solving", "design"],
       "skills": ["html", "css", "javascript", "typescript", "react", "node", "apis", "databases", "sql", "git", "testing", "system-design", "docker"]
     },
     {
       "id": "ai-ml-engineer",
       "name": "AI/ML Engineer",
+      "tags": ["ai", "problem solving", "maths", "data"],
       "skills": ["python", "statistics", "numpy", "pandas", "machine-learning", "deep-learning", "nlp", "mlops", "docker", "cloud", "git"]
     },
     {
       "id": "data-scientist",
       "name": "Data Scientist",
+      "tags": ["data", "maths", "ai", "problem solving"],
       "skills": ["python", "statistics", "numpy", "pandas", "sql", "data-viz", "data-cleaning", "machine-learning", "git"]
     },
     {
       "id": "backend-developer",
       "name": "Backend Developer",
+      "tags": ["building apps", "problem solving", "cloud", "security"],
       "skills": ["node", "apis", "databases", "sql", "auth", "caching", "graphql", "system-design", "docker", "git", "testing"]
     },
     {
       "id": "frontend-developer",
       "name": "Frontend Developer",
+      "tags": ["design", "building apps", "problem solving"],
       "skills": ["html", "css", "javascript", "typescript", "react", "ui-ux", "accessibility", "testing", "git"]
     },
     {
       "id": "devops-engineer",
       "name": "DevOps Engineer",
+      "tags": ["cloud", "security", "problem solving"],
       "skills": ["linux", "git", "docker", "cloud", "ci-cd", "testing", "python", "sql"]
     }
   ]

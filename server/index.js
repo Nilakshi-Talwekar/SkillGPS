@@ -1,11 +1,19 @@
 import 'dotenv/config';
 import express from 'express';
 import { getDb } from './db.js';
-import { roles, skills, requiredSkills, gap, roadmap } from './graph.js';
+import {
+  roles,
+  skills,
+  requiredSkills,
+  gap,
+  roadmap,
+  discoverRoles,
+} from './graph.js';
 import { llm } from './llm.js';
 
 const COACH_TIMEOUT_MS = 20000;
 const QUIZ_TIMEOUT_MS = 20000;
+const DISCOVER_TIMEOUT_MS = 20000;
 
 function withTimeout(promise, ms) {
   let timer;
@@ -294,6 +302,87 @@ function fallbackQuiz(names) {
   }));
 }
 
+function buildDiscoverPrompt(discovered, interests) {
+  const roleLines = discovered
+    .map(
+      (role) =>
+        `${role.name}: ${role.fit}% fit; matched: ${
+          role.matched.length ? role.matched.join(', ') : 'none'
+        }; missing: ${role.missing} required skills`
+    )
+    .join('\n');
+
+  return [
+    'You are the SkillGPS career discovery coach.',
+    `Student interests: ${interests.length ? interests.join(', ') : 'none stated'}.`,
+    'Top role matches:',
+    roleLines,
+    '',
+    'For each role, write one short sentence explaining why it suits this student.',
+    'Reply with ONLY valid JSON. No markdown, no code fences, no extra text.',
+    'Use exactly this shape:',
+    '{"reasons":[{"role":"Role name","why":"one sentence"}]}',
+    'Use the exact role names and include one entry per role, in order.',
+  ].join('\n');
+}
+
+function parseDiscoverJson(text) {
+  if (typeof text !== 'string') return null;
+
+  let cleaned = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
+
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+function normalizeDiscoverReasons(parsed, discovered) {
+  if (!parsed || !Array.isArray(parsed.reasons)) return null;
+
+  const reasons = discovered.map((role, index) => {
+    const match =
+      parsed.reasons.find(
+        (item) =>
+          item &&
+          typeof item.role === 'string' &&
+          item.role.trim().toLowerCase() === role.name.toLowerCase()
+      ) || parsed.reasons[index];
+
+    const why = match && typeof match.why === 'string' ? match.why.trim() : '';
+    return why || null;
+  });
+
+  return reasons.every(Boolean) ? reasons : null;
+}
+
+function templatedReason(role, interests) {
+  const shared = role.tags.filter((tag) =>
+    interests.some((interest) => interest.toLowerCase() === tag)
+  );
+
+  if (role.matched.length >= 2) {
+    return `Your ${role.matched
+      .slice(0, 2)
+      .join(' and ')} skills already give you a head start toward ${role.name}.`;
+  }
+  if (role.matched.length === 1) {
+    return `Your ${role.matched[0]} skill is a useful first step toward ${role.name}.`;
+  }
+  if (shared.length) {
+    return `Your interest in ${shared[0]} makes ${role.name} a strong direction to explore.`;
+  }
+  return `${role.name} is a promising direction to explore as you build your skills.`;
+}
+
 const app = express();
 app.use(express.json());
 
@@ -413,6 +502,44 @@ app.post('/api/quiz', async (req, res) => {
     return res.json(quiz || fallbackQuiz(names));
   } catch {
     return res.json(fallbackQuiz(names));
+  }
+});
+
+app.post('/api/discover', async (req, res) => {
+  const body = req.body ?? {};
+  const haveSkills = Array.isArray(body.skills)
+    ? body.skills.filter((id) => typeof id === 'string')
+    : [];
+  const interests = Array.isArray(body.interests)
+    ? body.interests
+        .filter((interest) => typeof interest === 'string' && interest.trim())
+        .map((interest) => interest.trim().toLowerCase())
+    : [];
+
+  try {
+    const discovered = discoverRoles(haveSkills, interests);
+    const prompt = buildDiscoverPrompt(discovered, interests);
+
+    let reasons = null;
+    try {
+      const raw = await withTimeout(llm(prompt), DISCOVER_TIMEOUT_MS);
+      reasons = normalizeDiscoverReasons(parseDiscoverJson(raw), discovered);
+    } catch {
+      reasons = null;
+    }
+
+    return res.json(
+      discovered.map((role, index) => ({
+        id: role.id,
+        name: role.name,
+        fit: role.fit,
+        matched: role.matched,
+        missing: role.missing,
+        why: reasons?.[index] || templatedReason(role, interests),
+      }))
+    );
+  } catch {
+    return res.json([]);
   }
 });
 

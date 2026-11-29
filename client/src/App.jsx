@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import SkillGraph from './SkillGraph.jsx';
 
+const INTERESTS = [
+  'AI',
+  'problem solving',
+  'design',
+  'building apps',
+  'data',
+  'maths',
+  'cloud',
+  'security',
+];
+
 export default function App() {
   const [roles, setRoles] = useState([]);
   const [skills, setSkills] = useState([]);
@@ -21,6 +32,12 @@ export default function App() {
   const [quizError, setQuizError] = useState('');
   const [quizUpdating, setQuizUpdating] = useState(false);
   const quizRequestId = useRef(0);
+  const [discoveryOpen, setDiscoveryOpen] = useState(false);
+  const [discoveryStatus, setDiscoveryStatus] = useState('idle');
+  const [discoveryResults, setDiscoveryResults] = useState([]);
+  const [discoveryError, setDiscoveryError] = useState('');
+  const [interests, setInterests] = useState(() => new Set());
+  const discoveryRequestId = useRef(0);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -269,19 +286,79 @@ export default function App() {
     }
   }
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    if (!roleId) return;
+  function toggleInterest(interest) {
+    setInterests((prev) => {
+      const next = new Set(prev);
+      if (next.has(interest)) next.delete(interest);
+      else next.add(interest);
+      return next;
+    });
+  }
+
+  function runDiscovery() {
+    const requestId = discoveryRequestId.current + 1;
+    discoveryRequestId.current = requestId;
+    setDiscoveryOpen(true);
+    setDiscoveryStatus('loading');
+    setDiscoveryError('');
+    setDiscoveryResults([]);
+
+    fetch('/api/discover', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        skills: [...selected],
+        interests: [...interests],
+      }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Discovery unavailable');
+        return res.json();
+      })
+      .then((data) => {
+        if (requestId !== discoveryRequestId.current) return;
+        if (!Array.isArray(data)) throw new Error('Invalid discovery response');
+        setDiscoveryResults(data);
+        setDiscoveryStatus('ready');
+      })
+      .catch(() => {
+        if (requestId !== discoveryRequestId.current) return;
+        setDiscoveryResults([]);
+        setDiscoveryStatus('error');
+        setDiscoveryError('Could not load matches. Please try again.');
+      });
+  }
+
+  function closeDiscovery() {
+    discoveryRequestId.current += 1;
+    setDiscoveryOpen(false);
+    setDiscoveryStatus('idle');
+    setDiscoveryResults([]);
+    setDiscoveryError('');
+  }
+
+  function chooseRoleFromDiscovery(role) {
+    setRoleId(role.id);
+    discoveryRequestId.current += 1;
+    setDiscoveryOpen(false);
+    setDiscoveryStatus('idle');
+    setDiscoveryResults([]);
+    runAnalysis(role.id);
+  }
+
+  async function runAnalysis(targetRoleId) {
+    if (!targetRoleId) return;
 
     setSubmitting(true);
     setError('');
+    setDiscoveryOpen(false);
 
     try {
       const res = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          roleId,
+          roleId: targetRoleId,
           skills: [...selected],
           hoursPerWeek: Number(hoursPerWeek),
           weeks: Number(weeks),
@@ -289,9 +366,12 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Analysis failed');
+
+      const targetRoleName =
+        roles.find((role) => role.id === targetRoleId)?.name ?? '';
       setResult(data);
       setLearned(new Set(data.have));
-      loadCoach(data, roleName);
+      loadCoach(data, targetRoleName);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -299,11 +379,18 @@ export default function App() {
     }
   }
 
+  function handleSubmit(event) {
+    event.preventDefault();
+    runAnalysis(roleId);
+  }
+
   function startOver() {
     coachRequestId.current += 1;
     setCoach(null);
     setCoachStatus('idle');
     closeQuiz();
+    closeDiscovery();
+    setInterests(new Set());
     setResult(null);
     setLearned(new Set());
     setSelected(new Set());
@@ -330,7 +417,8 @@ export default function App() {
       )}
 
       {status === 'ready' && !result && (
-        <form className="card form-card" onSubmit={handleSubmit}>
+        <>
+          <form className="card form-card" onSubmit={handleSubmit}>
           <div className="field">
             <label htmlFor="role">Target role</label>
             <select
@@ -412,7 +500,130 @@ export default function App() {
           <button className="primary" type="submit" disabled={submitting}>
             {submitting ? 'Analyzing…' : 'Analyze my path'}
           </button>
+
+          <div className="discover-entry">
+            <button
+              className="discover-link"
+              type="button"
+              onClick={runDiscovery}
+            >
+              Not sure of your goal? Find my path
+            </button>
+          </div>
         </form>
+
+        {discoveryOpen && (
+          <section className="card discovery-card">
+            <div className="discovery-head">
+              <div>
+                <p className="eyebrow">Career discovery</p>
+                <h3>Find my path</h3>
+                <p className="muted">
+                  Using {selected.size} selected skill
+                  {selected.size === 1 ? '' : 's'}. Pick a few interests to
+                  refine the matches.
+                </p>
+              </div>
+              <button
+                className="reset-button"
+                type="button"
+                onClick={closeDiscovery}
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="field interest-field">
+              <span className="interest-label">What interests you?</span>
+              <div className="chips">
+                {INTERESTS.map((interest) => {
+                  const isSelected = interests.has(interest);
+                  return (
+                    <button
+                      key={interest}
+                      type="button"
+                      className={`chip chip-select${
+                        isSelected ? ' is-selected' : ''
+                      }`}
+                      aria-pressed={isSelected}
+                      onClick={() => toggleInterest(interest)}
+                    >
+                      {interest}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              className="discovery-submit"
+              type="button"
+              onClick={runDiscovery}
+              disabled={discoveryStatus === 'loading'}
+            >
+              {discoveryStatus === 'loading'
+                ? 'Finding matches…'
+                : discoveryResults.length
+                  ? 'Update matches'
+                  : 'Find my path'}
+            </button>
+
+            {discoveryStatus === 'loading' && (
+              <div
+                className="discovery-loading"
+                role="status"
+                aria-label="Finding career matches"
+              >
+                <div className="shimmer" />
+                <div className="shimmer short" />
+              </div>
+            )}
+
+            {discoveryStatus === 'error' && (
+              <p className="error-text" role="alert">
+                {discoveryError}
+              </p>
+            )}
+
+            {discoveryStatus === 'ready' && (
+              <div className="discovery-results">
+                {discoveryResults.map((role) => (
+                  <article className="discovery-role" key={role.id}>
+                    <div className="discovery-role-head">
+                      <h4>{role.name}</h4>
+                      <span className="fit-value">{role.fit}% fit</span>
+                    </div>
+                    <div className="fit-bar" aria-hidden="true">
+                      <div
+                        className="fit-fill"
+                        style={{ width: `${role.fit}%` }}
+                      />
+                    </div>
+                    <p className="discovery-why">{role.why}</p>
+                    <p className="discovery-meta">
+                      {role.matched.length
+                        ? `Matched: ${role.matched
+                            .slice(0, 4)
+                            .join(', ')}${role.matched.length > 4 ? '…' : ''}`
+                        : 'No required skills matched yet'}
+                      {' · '}
+                      {role.missing} to learn
+                    </p>
+                    <button
+                      className="choose-role"
+                      type="button"
+                      onClick={() => chooseRoleFromDiscovery(role)}
+                      disabled={submitting}
+                    >
+                      Choose this role
+                    </button>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+        </>
       )}
 
       {result && (
